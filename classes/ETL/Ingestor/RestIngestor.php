@@ -14,18 +14,21 @@ namespace ETL\Ingestor;
 
 use ETL\DataEndpoint\Rest;
 use ETL\DataEndpoint\aRdbmsEndpoint;
+use ETL\DataEndpoint\FileOnDisk;
 use ETL\Configuration\EtlConfiguration;
 use ETL\EtlOverseerOptions;
 use ETL\DbModel\Query;
 use ETL\aOptions;
+use ETL\aAction;
 use ETL\iAction;
 use ETL\VariableStore;
 
 use PDO;
 use Exception;
 use Psr\Log\LoggerInterface;
+use ZipArchive;
 
-class RestIngestor extends aIngestor implements iAction
+class RestIngestor extends aAction implements iAction
 {
     // Parsed configuration options for REST request handling
     protected $restRequestConfig = null;
@@ -43,21 +46,29 @@ class RestIngestor extends aIngestor implements iAction
     // Optional parameters for the rest call
     protected $restParameters = array();
 
+    // Optional POST request fields for the rest call
+    protected $postFields = null;
+
+    // Optional string version of $postFields to subtitute variables from source query and send as curl POST request
+    protected $postFieldString = null;
+
+    // Optional key to wrap POST fields for the rest call (NIH wraps their post fields with "criteria")
+    protected $postFieldKey = null;
+
     // The current url, useful for debugging
-    private $currentUrl = null;
+    protected $currentUrl = null;
 
-    // List of transformation and verificaiton directives to apply to request parameters. Keys are
-    // parameter names and values are an object containing the directives.
-    private $parameterDirectives = array();
+    // Rest results directory
+    protected $restIngestDir = null;
 
-    // List of transformation and verificaiton directives to apply to request response fields. Keys
-    // are response keys (not database column names) and values are an object containing the
-    // directives.
-    private $responseDirectives = array();
+    // Request records limit
+    protected $limit = null;
 
-    // This action does not (yet) support multiple destination tables. If multiple destination
-    // tables are present, store the first here and use it.
-    protected $etlDestinationTable = null;
+    // Request records offset
+    protected $offset = null;
+
+    // Request records page
+    protected $page = null;
 
     /* ------------------------------------------------------------------------------------------
      * Set up data endpoints and other options.
@@ -89,42 +100,64 @@ class RestIngestor extends aIngestor implements iAction
         parent::initialize($etlOverseerOptions);
 
         if ( ! $this->sourceEndpoint instanceof Rest ) {
-            $this->logAndThrowException("Source endpoint is not an instance of ETL\\DataEndpoint\\Rest");
-        }
-
-        $this->sourceEndpoint->connect();
-        $this->utilityEndpoint->connect();
-
-        if ( ! $this->utilityEndpoint instanceof aRdbmsEndpoint ) {
-            $this->utilityEndpoint = null;
-            $this->logAndThrowException("Source endpoint is not an instance of ETL\\DataEndpoint\\aRdbmsEndpoint");
-        }
-
-        // This action only supports 1 destination table so use the first one and log a warning if
-        // there are multiple.
-
-        reset($this->etlDestinationTableList);
-        $this->etlDestinationTable = current($this->etlDestinationTableList);
-        $etlTableKey = key($this->etlDestinationTableList);
-        if ( count($this->etlDestinationTableList) > 1 ) {
-            $this->logger->warning(
+            $this->logAndThrowException(
                 sprintf(
-                    "%s does not support multiple ETL destination tables, using first table with key: '%s'",
-                    $this,
-                    $etlTableKey
+                    "Source endpoint %s does not implement ETL\\DataEndpoint\\Rest",
+                    get_class($this->sourceEndpoint)
                 )
             );
         }
 
+        if (isset($this->utilityEndpoint)) {
+            if ( ! $this->utilityEndpoint instanceof aRdbmsEndpoint) {
+                $this->logAndThrowException(
+                    sprintf(
+                        "Utility endpoint %s does not implement ETL\\DataEndpoint\\aRdbmsEndpoint",
+                        get_class($this->utilityEndpoint)
+                    )
+                );
+            }
+        }
+
+        // Would like to be able to say that this could support writing to database directly
+        // but until we have database endpoints handle the insertion queries then they
+        // are tightly coupled to the ingestors.
+        //
+        // Currently every ingestor is tightly coupled to just a database destination data endpoint type.
+        // This is the only endpoint to my knowledge that is attempting to be agnostic to different
+        // destination endpoints (disk, database). Other endpoints don't necessarily have such a use case
+        // but there are good reasons to write database results to disk (databases change and its easier
+        // to restore if we have the raw data on disk). To my understanding if the ETL framework aims to be modular
+        // then we would really just have one ingestor that supports any source data endpoint and any destination
+        // data endpoint.
+        if ( ! $this->destinationEndpoint instanceof FileOnDisk ) {
+            $this->logAndThrowException(
+                sprintf(
+                    "Destination endpoint %s does not implement ETL\\DataEndpoint\\FileOnDisk",
+                    get_class($this->sourceEndpoint)
+                )
+            );
+        }
+
+        $this->sourceEndpoint->connect();
+
+        $this->restIngestDir = $this->destinationEndpoint->getPath();
+        $this->isZipDownload = $this->destinationEndpoint->getFileExtension() === 'zip';
+
+        $this->limit = $this->sourceEndpoint->getLimit();
+        $this->offset = $this->sourceEndpoint->getOffset();
+        $this->page = $this->sourceEndpoint->getPage();
         // If the source query is specified in the definition file use it to obtain parameters for the
         // rest call. For each record returned by the source query, add the returned columnms to the
         // parameter list and generate one rest call. THIS OVERRIDES THE NEXT/PREV KEYS IN THE RESPONSE!
 
         if ( null === $this->etlSourceQuery && isset($this->parsedDefinitionFile->source_query) ) {
-            $this->logger->info("Create ETL source query object");
+            $this->logger->debug("Create ETL source query object");
+            $this->utilityEndpoint->connect();
             $this->etlSourceQuery = new Query(
                 $this->parsedDefinitionFile->source_query,
-                $this->utilityEndpoint->getSystemQuoteChar()
+                $this->utilityEndpoint->getSystemQuoteChar(),
+                $this->logger
             );
 
             // If supported by the source query, set the date ranges here.
@@ -135,88 +168,38 @@ class RestIngestor extends aIngestor implements iAction
 
         // Set up some default values for the REST response config. These can be overriden.
 
-        $defaultRestResponseConfig = (object) array(
-            // Optional top-level entry point into the result. NSF api uses "response".
-            "response" => null,
-            // Optional count for the number of results returned
-            "count"    => "count",
-            // Property for the results list
-            "results"  => "results",
-            // Optional property to identify the next page of results
-            "next"     => "next",
-            // Optional property to identify the previous page of results
-            "prev"     => "previous",
-            // Error response handling
-            "error"    => null
-            );
-
-        if ( null === $this->restResponseConfig && isset($this->parsedDefinitionFile->rest_response) ) {
-            $this->restResponseConfig = (object) array_merge(
-                (array) $defaultRestResponseConfig,
-                (array) $this->parsedDefinitionFile->rest_response
-            );
-        } elseif ( ! isset($this->parsedDefinitionFile->rest_response) ) {
-            $this->logAndThrowException("rest_response key not found in definition file");
-        }
-
-        if ( null === $this->restRequestConfig && isset($this->parsedDefinitionFile->rest_request) ) {
-            $this->restRequestConfig = $this->parsedDefinitionFile->rest_request;
-        } elseif ( ! isset($this->parsedDefinitionFile->rest_response) ) {
-            $this->logAndThrowException("rest_request key not found in definition file");
-        }
-
-        // --------------------------------------------------------------------------------
-        // The values for the request parameter and result field map configuration may be an object
-        // containing transformation and verification directives.  Separate the directives out into
-        // their own lists, leaving the parameters and field_map as simple key-value pairs.
-
-        if ( isset($this->restRequestConfig->parameters) ) {
-            foreach ( $this->restRequestConfig->parameters as $parameter => &$value ) {
-                if ( ! is_object($value) ) {
-                    continue;
-                }
-                if ( ! isset($value->value) ) {
-                    $this->logger->warning("{$this} Parameter '$parameter' object does not specify a 'value' key, skipping");
-                    continue;
-                }
-                $this->parameterDirectives[$parameter] = $value;
-                $value = $value->value;
-            }
-            unset($value); // Sever the reference with the last element
-
-        }  // if ( isset($this->restRequestConfig->parameters) )
-
-        if ( isset($this->restResponseConfig->field_map) ) {
-            foreach ( $this->restResponseConfig->field_map as $key => &$value ) {
-                if ( ! is_object($value) ) {
-                    continue;
-                }
-                if ( ! isset($value->name) ) {
-                    $this->logger->warning("{$this} Response field map '$key' object does not specify a 'name' key, skipping");
-                    continue;
-                }
-                // Use the response field name as the key so we can make easy lookups in the response object
-                $this->responseDirectives[$value->name] = $value;
-                $value = $value->name;
-            }
-            unset($value); // Sever the reference with the last element
-        }  // if ( isset($this->restRequestConfig->field_map) )
-
         if ( null !== $this->restRequestConfig && ! is_object($this->restRequestConfig) ) {
             $this->logAndThrowException("REST request config must be an object");
         } elseif ( null !== $this->restResponseConfig && ! is_object($this->restResponseConfig) ) {
             $this->logAndThrowException("REST response config must be an object");
         }
 
-        // Verify that any type formatting directives in the request and response are valid
+        // Rest response
+        if ( null === $this->restResponseConfig && isset($this->parsedDefinitionFile->rest_response) ) {
+            $this->restResponseConfig = (object) $this->parsedDefinitionFile->rest_response;
+        } elseif ( ! isset($this->parsedDefinitionFile->rest_response) ) {
+            $this->logAndThrowException("rest_response key not found in definition file");
+        }
 
-        foreach ( $this->parameterDirectives as $parameter => $directives ) {
-            $this->verifyVerifyDirective($parameter, $directives);
-        }  // if ( isset($this->restRequestConfig->parameters) )
+        // Rest Request
+        if ( null === $this->restRequestConfig && isset($this->parsedDefinitionFile->rest_request) ) {
+            $this->restRequestConfig = $this->parsedDefinitionFile->rest_request;
+        } elseif ( ! isset($this->parsedDefinitionFile->rest_response) ) {
+            $this->logAndThrowException("rest_request key not found in definition file");
+        }
 
-        foreach ( $this->responseDirectives as $key => $directives ) {
-            $this->verifyVerifyDirective($key, $directives);
-        }  // if ( isset($this->restRequestConfig->field_map) )
+        if (isset($this->restRequestConfig->post_fields) ) {
+            $this->postFieldString = json_encode($this->restRequestConfig->post_fields);
+            if (false === $this->postFieldString) {
+                $this->logAndThrowException("Could not JSON encode post field options within definition file");
+            }
+
+            curl_setopt($this->sourceHandle, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($this->sourceHandle, CURLOPT_POST, true);
+            $this->postFields = [];
+        }
+
+        $this->postFieldKey = isset($this->restRequestConfig->post_field_key) ? $this->restRequestConfig->post_field_key : null;
 
         $this->initialized = true;
 
@@ -231,22 +214,6 @@ class RestIngestor extends aIngestor implements iAction
 
     protected function performPreExecuteTasks()
     {
-
-        parent::performPreExecuteTasks();
-
-        $this->destinationTableColumnNames = $this->etlDestinationTable->getColumnNames();
-
-        // If the field map is set, ensure that all destination colums exist in the table
-
-        if ( isset($this->restResponseConfig->field_map) ) {
-            $diff = array_diff(
-                array_keys((array) $this->restResponseConfig->field_map),
-                $this->destinationTableColumnNames
-            );
-            if ( 0 != count($diff) ) {
-                $this->logAndThrowException("Field map includes columns not in destination table: " . implode(",", $diff));
-            }
-        }  // if ( isset($this->restResponseConfig->field_map) )
 
         // If using a source query, execute it and prepare the result set
 
@@ -266,11 +233,6 @@ class RestIngestor extends aIngestor implements iAction
             }
         }  // if ( null !== $this->etlSourceQuery ) {
 
-        // Verify all directives prior to executing the main body. This keeps the apply() functions
-        // leaner.
-
-        $this->verifyDirectives();
-
         // Apply any parameters that are defined
 
         $this->processParameters();
@@ -280,277 +242,168 @@ class RestIngestor extends aIngestor implements iAction
     }  // performPreExecuteTasks()
 
     /* ------------------------------------------------------------------------------------------
+     * @see aAction::performPostExecuteTasks()
+     * ------------------------------------------------------------------------------------------
+     */
+
+    protected function performPostExecuteTasks($numRecordsProcessed = null)
+    {
+        // No post execution tasks defined so far but needed by aAction.
+        return;
+    }  // performPostExecuteTasks()
+
+    /* ------------------------------------------------------------------------------------------
      * @see aIngestor::_execute()
      * ------------------------------------------------------------------------------------------
      */
 
      // @codingStandardsIgnoreLine
-    protected function _execute()
+    public function execute(EtlOverseerOptions $etlOptions)
     {
         // Support a source query, mapping from the source to rest parameters, rest field map
-
-        // Set up properties used to access data in the result set. Some properties may not be provided.
-
+        $requestHeaders = ( isset($this->restRequestConfig->requestHeaders) ? (array) $this->restRequestConfig->requestHeaders : [] );
         $responseKey = ( isset($this->restResponseConfig->response) ? $this->restResponseConfig->response : null );
-        $errorKey = ( isset($this->restResponseConfig->error) ? $this->restResponseConfig->error : null );
-        $countKey = ( isset($this->restResponseConfig->count) ? $this->restResponseConfig->count : null );
-        $resultsKey = ( isset($this->restResponseConfig->results) ? $this->restResponseConfig->results : null );
-        $nextKey = ( isset($this->restResponseConfig->next) ? $this->restResponseConfig->next : null );
-        $prevKey = ( isset($this->restResponseConfig->prev) ? $this->restResponseConfig->prev : null );
-        $fieldMap = ( isset($this->restResponseConfig->field_map) ? (array) $this->restResponseConfig->field_map : null );
-
-        $reservedKeys = array_filter(
-            array($countKey, $resultsKey, $nextKey, $prevKey),
-            function ($value) {
-                return ( null !== $value );
-            }
-        );
 
         // --------------------------------------------------------------------------------
         // Perform a-priori verifications
 
         $timeStart = microtime(true);
+        $this->initialize($etlOptions);
 
-        // If using a source query, set parameters for the current result.
+        if ( false !== $this->performPreExecuteTasks() ) {
 
-        if ( null !== $this->etlSourceQuery && null !== $this->etlSourceQueryResult ) {
-            $row = $this->etlSourceQueryResult->fetch(PDO::FETCH_ASSOC);
-            foreach( $row as $k => $v ) {
-                $this->setParameter($k, $v);
-            }
-        }
+            // If using a source query, set parameters for the current result.
 
-        // --------------------------------------------------------------------------------
-        // Retrieve and process the REST results
-
-        $this->setRestUrlWithParameters();
-
-        // Keep the current url for logging
-        $this->currentUrl = curl_getinfo($this->sourceHandle, CURLINFO_EFFECTIVE_URL);
-
-        $this->logger->info("REST url: {$this->currentUrl}");
-
-        if ( $this->getEtlOverseerOptions()->isDryrun() ) {
-            return 0;
-        }
-
-        $numRecordsProcessed = 0;
-        $numRequestsMade = 1;
-        $logCount = 10000;
-        $first = true;
-
-        while ( false !== ( $retval = curl_exec($this->sourceHandle) ) ) {
-
-            if ( 0 !== curl_errno($this->sourceHandle) ) {
-                $this->logger->err("${this} Error during REST call: " . curl_error($this->sourceHandle));
-                break;
-            }
-
-            $response = json_decode($retval);
-
-            if ( null === $response || ! is_object($response) ) {
-                $this->logger->err("{$this} Response is not an object: $retval");
-                break;
+            if ( null !== $this->etlSourceQuery && null !== $this->etlSourceQueryResult ) {
+                $row = $this->etlSourceQueryResult->fetch(PDO::FETCH_ASSOC);
+                foreach( $row as $k => $v ) {
+                    $this->setParameter($k, $v);
+                }
             }
 
             // --------------------------------------------------------------------------------
-            // Identify the various parts of the response based on the configuration and verify them
+            // Retrieve and process the REST results
 
-            // If a top level response key is provided, grab the data that it contains. The NSF award
-            // search API uses this.
+            $this->setRestParameters();
 
-            if ( $responseKey !== null ) {
-                if ( ! isset($response->$responseKey) ) {
-                    if ( isset($response->$errorKey) ) {
-                        $this->logger->warning("Error querying {$this->currentUrl}");
-                        $this->logger->warning("Error response: " . print_r($response->$errorKey, true));
-                        if ( false === $this->setNextUrl($response, $nextKey) ) {
-                            break;
-                        }
-                        continue;
-                    } else {
-                        $this->logAndThrowException(
+            // Zip files need file setup beforehand to stream data from CURL
+            if ($this->isZipDownload) {
+                $this->destinationEndpoint->prepareTmpFile();
+                curl_setopt_array($this->sourceHandle, [
+                    CURLOPT_FOLLOWLOCATION => true,
+                    CURLOPT_COOKIEFILE     => '',
+                    CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; XDMoD/11.0)',
+                    CURLOPT_FAILONERROR    => true,
+                    CURLOPT_CONNECTTIMEOUT => 30,
+                    CURLOPT_TIMEOUT        => 0,
+                    CURLOPT_FILE => $this->destinationEndpoint->getHandle()
+                ]);
+            }
+
+            // Keep the current url for logging
+            $this->currentUrl = curl_getinfo($this->sourceHandle, CURLINFO_EFFECTIVE_URL);
+
+            curl_setopt($this->sourceHandle, CURLOPT_HTTPHEADER, $requestHeaders);
+
+            $this->logger->info("REST url: {$this->currentUrl}");
+
+            if ( $this->getEtlOverseerOptions()->isDryrun() ) {
+                return 0;
+            }
+
+            $numRequestsMade = 1;
+            $logCount = 10000;
+
+            while ( false !== ( $retval = curl_exec($this->sourceHandle) ) ) {
+
+                if ( 0 !== curl_errno($this->sourceHandle) ) {
+                    $this->logAndThrowException("${this} Error during REST call: " . curl_error($this->sourceHandle));
+
+                    if ($this->isZipDownload) {
+                        $this->destinationEndpoint->disconnect();
+                    }
+                }
+
+                $numRequestsMade++;
+
+                $response = json_decode($retval);
+
+                if ($this->isZipDownload) {
+                    $this->destinationEndpoint->unzipFile();
+                    // Request from zip file downloads do not use response 'next' key
+                    // which is used by 'setNextUrl()'
+                     if ( false === $this->setNextUrl(new \stdClass(), $nextKey) ) {
+                        break;
+                    }
+                    continue;
+                }
+
+                if ( null === $response || ! is_object($response) ) {
+                    $this->logAndThrowException("{$this} Response is not an object: $retval");
+                }
+
+                // --------------------------------------------------------------------------------
+                // Identify the various parts of the response based on the configuration and verify them
+
+                // If a top level response key is provided, grab the data that it contains.
+
+                $results = null;
+                if ( $responseKey !== null ) {
+                    if ( ! isset($response->$responseKey) ) {
+                        $this->logger->warning(
                             "Configured top-level response key '$responseKey' not found in response. "
                             . "Response keys are '" . implode(",", array_keys((array) $response)) . "'"
                         );
-                    }
-                } else {
-                    $response = $response->$responseKey;
-                }
-            }  // if ( $responseKey !== null )
-
-            // If a results key was specified, grab the response under that key.
-
-            $results = null;
-            $columnToResultFieldMap = array();
-            $numColumns = 0;
-
-            if ( null !== $resultsKey ) {
-                if ( ! isset($response->$resultsKey) ) {
-                    if ( isset($response->$errorKey) ) {
-                        $this->logger->warning("Error querying {$this->currentUrl}");
-                        $this->logger->warning("Error response: " . print_r($response->$errorKey, true));
-                        if ( false === $this->setNextUrl($response, $nextKey) ) {
-                            break;
-                        }
-                        continue;
                     } else {
-                        $this->logAndThrowException(
-                            "Configured results key '$resultsKey' not found in response. "
-                            . "Response keys are '" . implode(",", array_keys((array) $response)) . "'\n" . print_r($response, true)
-                        );
+                        $results = $response->$responseKey;
                     }
                 } else {
-                    $results = $response->$resultsKey;
+                    $results = $response;
                 }
-            } else {
-                $results = $response;
-            }
 
-            $count = ( null !== $countKey && isset($response->$countKey) ? $response->$countKey : null );
+                if ( empty($results) ) {
+                    $this->logger->notice("Request returned an empty result set, skipping. url = {$this->currentUrl}");
 
-            // We assume that the response is an array of results, even if it is a single result.
+                    if ( false === $this->setNextUrl($response, $nextKey) ) {
+                        break;
+                    }
+                    continue;
+                }  // else ( 0 == count($results) )
 
-            if ( ! is_array($results) ) {
-                $this->logAndThrowException("Request results is expected to be an array. Type returned was " . gettype($results));
-            } elseif ( 0 == count($results) ) {
-                $this->logger->notice("Request returned an empty result set, skipping. url = {$this->currentUrl}");
+                $this->destinationEndpoint->writeDataToJSON($results);
 
-                if ( false === $this->setNextUrl($response, $nextKey) ) {
+                // Set up the next url using the "next" key or the source query values
+                $moveOffset = isset($this->limit) && ( count(get_object_vars($results)) > $this->limit );
+                if ( false === $this->setNextUrl($response, $nextKey, $moveOffset) ) {
                     break;
                 }
-                continue;
-            }  // else ( 0 == count($results) )
 
-            // --------------------------------------------------------------------------------
-            // Perform some validation on the first pass through the result set.
-
-            if ( $first ) {
-
-                if ( null !== $count ) {
-                    $this->logger->info("Ingesting $count records");
+                if ( null !== $this->sourceEndpoint->getSleepMicroseconds() ) {
+                    usleep($this->sourceEndpoint->getSleepMicroseconds());
                 }
+            }  // while ( false !== ( $retval = curl_exec($this->sourceHandle) ) )
 
-                // On the first pass through, check the fields returned to be sure that they map to the
-                // destination table columns. If the field map is not provided assume that the field names
-                // are all keys in the response.
-
-                $resultKeyNames = array_keys((array) $results[0]);
-                if ( null === $fieldMap ) {
-                    $diff = array_diff($resultKeyNames, $this->destinationTableColumnNames);
-                    if ( 0 != count($diff) ) {
-                        $this->logAndThrowException("Result missing keys found in destination table: " . implode(",", $diff));
-                    }
-                }
-
-                // Create a mapping of result fields to database columns using the field map if provided or
-                // the result keys otherwise. A field map is recommended.
-
-                $columnToResultFieldMap = ( null !== $fieldMap
-                                            ? $fieldMap
-                                            : array_fill_keys($resultKeyNames, $resultKeyNames) );
-                $numColumns = count($columnToResultFieldMap);
-
-                $first = false;
-
-            }  // if ( $first )
-
-            // --------------------------------------------------------------------------------
-            // Process each result
-
-            $recordCounter = 0;
-            $valueList = array();  // PDO bind variables for the query
-            $queryParameters = array();  // PDO bind variables to value mapping for the query
-
-            foreach ( $results as $result ) {
-
-                $recordParameters = array();
-
-                // Potentially re-format the results if any processing directives were specified in the
-                // field map.
-
-                if ( 0 != count($this->responseDirectives) ) {
-                    foreach ( $this->responseDirectives as $resultKey => $directives ) {
-                        if ( isset($result->$resultKey) ) {
-                            try {
-                                $result->$resultKey = $this->applyDirectives($result->$resultKey, $directives);
-                            } catch ( Exception $e ) {
-                                // If a directive failed skip this result. The exception should have already been
-                                // logged.
-                                continue;
-                            }
-                        }
-                    }
-                }  // if ( 0 != count( $this->responseDirectives) )
-
-                // Build the database query parameters for this record by mapping the response keys to the
-                // correct database columns. What's really important is to match the order of the values
-                // with the columns in the insert's VALUE clause because the order of records returned can
-                // be arbitrary.
-
-                foreach ( $columnToResultFieldMap as $dbCol => $resultKey ) {
-                    if ( ! isset($result->$resultKey) ) {
-                        // We should add a "if_missing" processing directive here -smg
-                        $result->$resultKey = null;
-                    }
-                    $recordParameters[":{$dbCol}_{$recordCounter}"] = $result->$resultKey;
-                }
-
-                if ( $numColumns != count($recordParameters) ) {
-                    $this->logger->warning(
-                        "{$this} Record counts do not match (expected $numColumns but receieved "
-                        . count($recordParameters) . "). url = {$this->currentUrl}"
-                    );
-                }
-
-                $valueList[] = "(" . implode(", ", array_keys($recordParameters)) . ")";
-                $queryParameters = array_merge($queryParameters, $recordParameters);
-                $recordCounter++;
-
-            }  // foreach ( $results as $result )
-
-            reset($this->etlDestinationTableList);
-            $qualifiedDestTableName = current($this->etlDestinationTableList)->getFullName();
-
-            // The SQL can get long if processing a large result set so only display a small portion
-            $debugSql = "REPLACE INTO $qualifiedDestTableName (" .
-                implode(", ", array_keys($columnToResultFieldMap)) .
-                ") VALUES\n" . $valueList[0] . "\n...";
-
-            $this->logger->debug($debugSql);
-
-            $sql = "REPLACE INTO $qualifiedDestTableName (" .
-                implode(", ", array_keys($columnToResultFieldMap)) .
-                ") VALUES\n" . implode(",\n", $valueList);
-
-            $this->destinationHandle->execute($sql, $queryParameters);
-
-            $numRecordsProcessed += count($results);
-
-            if ( 0 == $numRecordsProcessed % $logCount ) {
-                $time = round(microtime(true) - $timeStart, 2);
-                $this->logger->info("Processed $numRecordsProcessed records ({$time}s per $logCount)");
-                $timeStart = microtime(true);
+            if ( 0 != curl_errno($this->sourceHandle) ) {
+                $this->logAndThrowException(curl_error($this->sourceHandle));
             }
 
-            // Set up the next url using the "next" key or the source query values
+            $this->performPostExecuteTasks($numRequestsMade);
 
-            if ( false === $this->setNextUrl($response, $nextKey) ) {
-                break;
-            }
+        } // if ( false !== $this->performPreExecuteTasks() )
 
-            $numRequestsMade++;
+        $time_end = microtime(true);
+        $time = $time_end - $time_start;
 
-        }  // while ( false !== ( $retval = curl_exec($this->sourceHandle) ) )
-
-        if ( 0 != curl_errno($this->sourceHandle) ) {
-            $this->logAndThrowException(curl_error($this->sourceHandle));
-        }
-
-        $this->logger->info("Made $numRequestsMade REST requests");
-
-        return $numRecordsProcessed;
-
+        $this->logger->notice(
+            '',
+            [
+                'action' => (string)$this,
+                'start_time' => $time_start,
+                'end_time' => $time_end,
+                'elapsed_time' => round($time, 5),
+                'requests_made' => $numRequestsMade,
+            ]
+        );
     }  // _execute()
 
     /* ------------------------------------------------------------------------------------------
@@ -567,19 +420,27 @@ class RestIngestor extends aIngestor implements iAction
     {
         $numParameters = 0;
 
-        if ( null === $this->restRequestConfig ||
-             ! isset($this->restRequestConfig->parameters) )
-        {
-            return $numParameters;
+        if (isset($this->restRequestConfig->parameters) ) {
+            foreach( $this->restRequestConfig->parameters as $parameter => $value ) {
+
+                $value = $this->variableStore->substitute($value);
+                $this->setParameter($parameter, $value);
+                $numParameters++;
+
+            }  // foreach( $this->restRequestConfig->parameters as $parameter => $value )
         }
 
-        foreach( $this->restRequestConfig->parameters as $parameter => $value ) {
+        if (isset($this->limit)) {
+            $this->setParameter('limit', $this->limit);
+        }
 
-            $value = $this->variableStore->substitute($value);
-            $this->setParameter($parameter, $value);
-            $numParameters++;
+        if (isset($this->offset)) {
+            $this->setParameter('offset', $this->offset);
+        }
 
-        }  // foreach( $this->restRequestConfig->parameters as $parameter => $value )
+        if (isset($this->page)) {
+            $this->setParameter('page', $this->page);
+        }
 
         return $numParameters;
 
@@ -601,7 +462,11 @@ class RestIngestor extends aIngestor implements iAction
             $this->logAndThrowException("REST parameter name not provided");
         }
 
-        $this->restParameters[$parameter] = $value;
+        if (isset($this->postFields) ) {
+            $this->postFields[$parameter] = $value;
+        } else {
+            $this->restParameters[$parameter] = $value;
+        }
         return $this;
 
     }  // setParameter()
@@ -617,30 +482,19 @@ class RestIngestor extends aIngestor implements iAction
      * ------------------------------------------------------------------------------------------
      */
 
-    protected function setRestUrlWithParameters()
+    protected function setRestParameters()
     {
-        if ( 0 == count($this->restParameters) ) {
+        if ( 0 === count($this->restParameters) && 0 === count($this->postFields)) {
             return;
         }
 
-        // Apply any parameter transform/verify directives prior to setting the url.
+        if (isset($this->postFields)) {
+            $vs = new VariableStore($this->postFields);
+            $postString = $vs->substitute($this->postFieldString);
 
-        if ( 0 != count($this->parameterDirectives) ) {
-            foreach ( $this->parameterDirectives as $parameter => $directives ) {
-                if ( ! array_key_exists($parameter, $this->restParameters) ) {
-                    continue;
-                }
-                try {
-                    $this->restParameters[$parameter] = $this->applyDirectives($this->restParameters[$parameter], $directives);
-                } catch ( Exception $e ) {
-                    $this->logger->err(
-                        "{$this} Parameter '$parameter' (" . $this->restParameters[$parameter]
-                        . ") failed processing directives, skipping."
-                    );
-                    return false;
-                }
-            }
-        }  // if ( 0 != count($this->responseDirectives) )
+            curl_setopt($this->sourceHandle, CURLOPT_POSTFIELDS, $postString);
+            return $this;
+        }
 
         if ( null !== $this->restRequestConfig && isset($this->restRequestConfig->format) ) {
 
@@ -685,7 +539,7 @@ class RestIngestor extends aIngestor implements iAction
 
         return $this;
 
-    }  // setRestUrlWithParameters()
+    }  // setRestParameters()
 
     /* ------------------------------------------------------------------------------------------
      * Set up the url for the next record.
@@ -698,19 +552,44 @@ class RestIngestor extends aIngestor implements iAction
      * ------------------------------------------------------------------------------------------
      */
 
-    private function setNextUrl(\stdClass $response, $nextKey)
+    protected function setNextUrl(\stdClass $response, $nextKey, $moveOffset = false)
     {
+        if (isset($this->limit)) {
+            if (!isset($this->offset) && !isset($this->page)) {
+                $this->logAndThrowException("Must set 'offset' or 'page' when using 'limit'.");
+            }
+        }
+        // Check if we are using the same URL but making a new request due to offset/paginig
+        //
         // If the next key was specified, use the value from the response for the next call. If we are
         // using a source query, do not use the next key returned in the response.
+        if ($moveOffset) {
+            if (isset($this->offset)) {
+                $this->offset += $this->limit;
+                $this->setParameter('offset', $this->offset);
+                $this->logger->debug("New request record offset: {$this->offset}");
+            } else {
+                $this->page++;
+                $this->setParameter('page', $this->page);
+                $this->logger->debug("New request record page: {$this->page}");
+            }
+            $this->setRestParameters();
+        } elseif ( null !== $this->etlSourceQuery && null !== $this->etlSourceQueryResult ) {
 
-        if ( null !== $this->etlSourceQuery && null !== $this->etlSourceQueryResult ) {
-
+            if (isset($this->limit)) {
+                if (isset($this->offset)) {
+                    $this->offset = 0;
+                    $this->setParameter('offset', $this->offset);
+                } else {
+                    $this->page = 0;
+                    $this->setParameter('page', $this->offset);
+                }
+            }
             // Continue pulling from the source query until we reach the end or we pass parameter verification
 
             $row = false;
 
             while ( false !== ($row = $this->etlSourceQueryResult->fetch(PDO::FETCH_ASSOC)) ) {
-
 
                 foreach( $row as $k => $v ) {
                     $this->setParameter($k, $v);
@@ -718,7 +597,12 @@ class RestIngestor extends aIngestor implements iAction
 
                 // Need to be able to skip this not end the run.
 
-                if ( false !== $this->setRestUrlWithParameters() ) {
+                if ( false !== $this->setRestParameters() ) {
+                    // Zip files need file setup beforehand to stream data from CURL
+                    if ($this->isZipDownload) {
+                        $this->destinationEndpoint->prepareTmpFile();
+                        curl_setopt($this->sourceHandle, CURLOPT_FILE, $this->destinationEndpoint->getHandle());
+                    }
                     break;
                 }
             }
@@ -739,247 +623,13 @@ class RestIngestor extends aIngestor implements iAction
             return false;
         }
 
-        $this->logger->debug("REST url: {$this->currentUrl}");
-
         if ( null !== $this->sourceEndpoint->getSleepMicroseconds() ) {
             usleep($this->sourceEndpoint->getSleepMicroseconds());
         }
 
+        $this->logger->debug("REST url: {$this->currentUrl}");
+
         return true;
 
     }  // setNextUrl()
-
-    /* ------------------------------------------------------------------------------------------
-     * Verify that transformation and validation directives are properly defined with a type, value,
-     * and any necessary formatting directives.  This will allow us to keep the apply() methods
-     * cleaner.
-     *
-     * @return true if the formatting is properly defined
-     * @throw Exception if there are malformed or unsupported formatting directives.
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function verifyDirectives()
-    {
-        foreach ( $this->parameterDirectives as $parameter => $directives ) {
-
-            if ( isset($directives->transform) ) {
-                $transformList = ( is_array($directives->transform) ? $directives->transform : array($directives->transform) );
-                foreach ( $transformList as $directive ) {
-                    if ( ! is_object($directive) ) {
-                        $this->logAndThrowException("Transformation directives for '$parameter' must be an object");
-                    }
-                    $this->verifyTransformDirective($parameter, $directive);
-                }
-            }
-
-            if ( isset($directives->verify) ) {
-                $verifyList = ( is_array($directives->verify) ? $directives->verify : array($directives->verify) );
-                foreach ( $verifyList as $directive ) {
-                    if ( ! is_object($directive) ) {
-                        $this->logAndThrowException("Verification directives for '$parameter' must be an object");
-                    }
-                    $this->verifyVerifyDirective($parameter, $directive);
-                }
-            }
-
-        }  // foreach ( $this->parameterDirectives as $key => $directives )
-
-        foreach ( $this->responseDirectives as $key => $directives ) {
-
-            if ( isset($directives->transform) ) {
-                $transformList = ( is_array($directives->transform) ? $directives->transform : array($directives->transform) );
-                foreach ( $transformList as $directive ) {
-                    if ( ! is_object($directive) ) {
-                        $this->logAndThrowException("Transformation directives for '$key' must be an object");
-                    }
-                    $this->verifyTransformDirective($key, $directive);
-                }
-            }
-
-            if ( isset($directives->verify) ) {
-                $verifyList = ( is_array($directives->verify) ? $directives->verify : array($directives->verify) );
-                foreach ( $verifyList as $directive ) {
-                    if ( ! is_object($directive) ) {
-                        $this->logAndThrowException("Verification directives for '$key' must be an object");
-                    }
-                    $this->verifyVerifyDirective($key, $directive);
-                }
-            }
-
-        }  // foreach ( $this->parameterDirectives as $key => $directives )
-
-        return true;
-
-    }  //  verifyDirectives()
-
-    /* ------------------------------------------------------------------------------------------
-     * Verify transformation directives for a correctly formatted directive and attempty to verify the
-     * format if possible.
-     *
-     * @paramter $key The directive key (typically a parameter or response key)
-     * @parameter $directive A stdClass object containing the directive definition
-     *
-     * @return true if verification passed
-     *
-     * @throw Exception if verificaiton failed
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function verifyTransformDirective($key, \stdClass $directive)
-    {
-        if ( ! isset($directive->type) || ! isset($directive->format) ) {
-            $this->logAndThrowException("Transform directive for '$key' must specify a type and format.");
-        }
-
-        switch ( $directive->type ) {
-            case 'datetime':
-                break;
-            case 'sprintf':
-                break;
-            case 'regex':
-                if ( false === preg_match($directive->format, "test") ) {
-                    $this->logAndThrowException("Invalid regex format '{$directive->format}' for key '$key'");
-                }
-                break;
-            default:
-                $this->logAndThrowException("Unsupported transform type '{$directive->type}' for key '$key'");
-                break;
-        }
-
-        return true;
-    }  // verifyTransformDirective()
-
-    /* ------------------------------------------------------------------------------------------
-     * Verify verificaiton directives for a correctly formatted directive and attempty to verify the
-     * format if possible.
-     *
-     * @paramter $key The directive key (typically a parameter or response key)
-     * @parameter $directive A stdClass object containing the directive definition
-     *
-     * @return true if verification passed
-     *
-     * @throw Exception if verificaiton failed
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function verifyVerifyDirective($key, \stdClass $directive)
-    {
-        if ( ! isset($directive->type) || ! isset($directive->format) ) {
-            $this->logAndThrowException("Transform directive for '$key' must specify a type and format.");
-        }
-
-        switch ( $directive->type ) {
-            case 'regex':
-                if ( false === preg_match($directive->format, "test") ) {
-                    $this->logAndThrowException("Invalid regex format '{$directive->format}' for key '$key'");
-                }
-                break;
-            default:
-                $this->logAndThrowException("Unsupported transform type '{$directive->type}' for key '$key'");
-                break;
-        }
-
-        return true;
-    }  // verifyTransformDirective()
-
-    /* ------------------------------------------------------------------------------------------
-     * Apply directives, in order, to a value. Transformation directives are processed first followed
-     * by verification directives. Failed directives will throw an exception.
-     *
-     * @param $value The value to transform/verify
-     * @param $directives A stdClass object containing all of the directives
-     *
-     * @return The transformed value (unchanged if no transformation directives are present)
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function applyDirectives($value, \stdClass $directives)
-    {
-        // Apply transform directives first, then verification directives
-
-        if ( isset($directives->transform) ) {
-            $transformList = ( is_array($directives->transform) ? $directives->transform : array($directives->transform) );
-            foreach ( $transformList as $directive ) {
-                $value = $this->applyTransformDirective($value, $directive);
-            }
-        }
-
-        if ( isset($directives->verify) ) {
-            $verifyList = ( is_array($directives->verify) ? $directives->verify : array($directives->verify) );
-            foreach ( $verifyList as $directive ) {
-                $this->applyVerifyDirective($value, $directive);
-            }
-        }
-
-        return $value;
-
-    }  // applyDirectives()
-
-    /* ------------------------------------------------------------------------------------------
-     * Apply individual transformation directives.
-     *
-     * @param $value The value to transform
-     * @param $directive A stdClass defining a single transformation directive
-     *
-     * @return The transformed value
-     *
-     * @throw Exception if one of the transformations failed.
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function applyTransformDirective($value, \stdClass $directive)
-    {
-        switch ( $directive->type ) {
-            case 'datetime':
-                $value = date($directive->format, strtotime($value));
-                break;
-            case 'regex':
-                $matches = null;
-                $matched = preg_match($directive->format, $value, $matches);
-                if ( false === $matched ) {
-                    $this->logAndThrowException("Error transforming regex '{$directive->format}'");
-                } elseif ( 1 == $matched ) {
-                    $value = $matches[0];
-                }
-                break;
-            case 'sprintf':
-                $value = sprintf($directive->format, $value);
-                break;
-            default:
-                break;
-        }  // switch ( $directive->type )
-
-        return $value;
-
-    }  // applyTransformDirective()
-
-    /* ------------------------------------------------------------------------------------------
-     * Apply individual verification directives.
-     *
-     * @param $value The value to verify
-     * @param $directive A stdClass defining a single verificaiton directive
-     *
-     * @return true on success
-     *
-     * @throw Exception if one of the verifications failed.
-     * ------------------------------------------------------------------------------------------
-     */
-
-    private function applyVerifyDirective($value, \stdClass $directive)
-    {
-        switch ( $directive->type ) {
-            case 'regex':
-                $matched = preg_match($directive->format, $value);
-                if ( 0 === $matched ) {
-                    $this->logAndThrowException("Failed {$directive->type} ({$directive->format}) verification for '$value'");
-                }
-                break;
-            default:
-                break;
-        }  // switch ( $directive->type )
-
-        return true;
-
-    }  // verifyTransformDirective()
 }  // class RestIngestor
