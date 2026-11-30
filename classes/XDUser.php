@@ -2422,7 +2422,7 @@ SQL;
     /**
      * Executes any actions that need to be conducted immediately after a user is logged into XDMoD.
      */
-    public function postLogin(Request $request)
+    public function postLogin(Request $request) : void
     {
         if (!$this->isSticky()) {
             $this->updatePerson();
@@ -2432,7 +2432,7 @@ SQL;
         $this->currentToken = $this->recordLogin($request);
     }
 
-    private function recordLogin(Request $request) : string
+    private function recordLogin(Request $request) : void
     {
         $pdo = DB::factory('database');
 
@@ -2471,8 +2471,6 @@ SQL;
             ':init_time'     => $init_time,
             ':last_active'   => $init_time,
         ));
-
-        return $session_token;
     }
 
     /**
