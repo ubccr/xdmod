@@ -35,7 +35,11 @@ class UserInterfaceController extends BaseController
     #[Route("/controllers/user_interface.php", name: "legacy_user_interface")]
     public function index(Request $request): Response
     {
-        $operation = $this->getStringParam($request, 'operation');
+        $operation = $this->getStringParam(
+            request: $request,
+            name: 'operation'
+        );
+
         if (empty($operation)) {
             return $this->json(
                 buildError('operation_not_defined'),
@@ -46,24 +50,46 @@ class UserInterfaceController extends BaseController
         try {
             switch ($operation) {
                 case 'get_charts':
-                    return $this->forward('CCR\Controller\UserInterfaceController::getCharts', ['request' => $request]);
+                    $response = $this->forward(
+                        'CCR\Controller\UserInterfaceController::getCharts',
+                        ['request' => $request]
+                    );
+                    break;
                 case 'get_data':
-                    return $this->forward('CCR\Controller\UserInterfaceController::getData', ['request' => $request]);
+                    $response = $this->forward(
+                        'CCR\Controller\UserInterfaceController::getData',
+                        ['request' => $request]
+                    );
+                    break;
                 case 'get_menus':
-                    return $this->getMenus($request);
+                    $response = $this->forward(
+                        'CCR\Controller\UserInterfaceController::getMenus',
+                        ['request' => $request]
+                    );
+                    break;
                 case 'get_param_descriptions':
-                    return $this->getParamDescriptions($request);
+                    $response = $this->forward(
+                        'CCR\Controller\UserInterfaceController::getParamDescriptions',
+                        ['request' => $request]
+                    );
+                    break;
                 case 'get_tabs':
-                    return $this->getTabs($request);
+                    $response = $this->forward(
+                        'CCR\Controller\UserInterfaceController::getTabs',
+                        ['request' => $request]
+                    );
+                    break;
+                default:
+                    $response = $this->json(
+                        buildError('invalid_operation_specified'),
+                        Response::HTTP_BAD_REQUEST
+                    );
             }
         } catch (\Exception $e) {
             return $this->json(buildError($e));
         }
 
-        return $this->json(
-            buildError('invalid_operation_specified'),
-            Response::HTTP_BAD_REQUEST
-        );
+        return $response;
     }
 
     /**
