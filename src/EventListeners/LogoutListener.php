@@ -26,14 +26,16 @@ class LogoutListener
         $homePage = $this->urlGenerator->generate('xdmod_home');
 
         $sources = Source::getSources();
-        $auth = new Simple($sources[0]);
-        if ($auth->isAuthenticated()) {
-            $logoutURL = $auth->getLogoutURL($homePage);
-        } else {
-            $logoutURL = $homePage;
+        foreach ($sources as $source) {
+            $auth = new Simple($source);
+            if ($auth->isAuthenticated()) {
+                $logoutURL = $auth->getLogoutURL($homePage);
+                break;
+            }
         }
         Session::getSessionFromRequest()->cleanup();
 
+        $logoutURL = $logoutURL ?? $homePage;
         $logoutResponse = new JsonResponse(
             data: ['returnTo' => $logoutURL],
             status: Response::HTTP_OK
