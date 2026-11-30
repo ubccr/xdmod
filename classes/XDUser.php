@@ -2463,8 +2463,8 @@ SQL;
         ";
 
         $pdo->execute($record_query, array(
-            ':session_token' => $session_token,
-            ':session_id'    => md5($user_id . $session_id . $init_time),
+            ':session_token' => md5($user_id . $session_id . $init_time),
+            ':session_id'    => $session_id,
             ':user_id'       => $user_id,
             ':ip_address'    => $request->getClientIp(),
             ':user_agent'    => $request->server->get('HTTP_USER_AGENT'),
