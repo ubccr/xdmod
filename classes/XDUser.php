@@ -157,14 +157,6 @@ SQL;
     private $ssoAttrs;
 
     /**
-     * The current session token for this user. Populated via XDSessionManager::recordLogin when
-     * XDUser::postLogin() is called.
-     *
-     * @var string
-     */
-    private $currentToken;
-
-    /**
      * The state of this user's `sticky` bit. Corresponds to the moddb.Users.sticky column.
      * Indicates that the organization_id and or the person_id has been manually overridden and
      * should not be automatically updated.
@@ -2429,7 +2421,7 @@ SQL;
             $this->synchronizeOrganization();
         }
 
-        $this->currentToken = $this->recordLogin($request);
+        $this->recordLogin($request);
     }
 
     private function recordLogin(Request $request) : void
@@ -2612,17 +2604,6 @@ SQL;
             },
             array()
         );
-    }
-
-    /**
-     * Retrieve this users current session token. This will only be populated if the user has had
-     * its `postLogin` function called.
-     *
-     * @return string
-     */
-    public function getSessionToken()
-    {
-        return $this->currentToken;
     }
 
     /**
