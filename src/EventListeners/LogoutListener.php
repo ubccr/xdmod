@@ -39,7 +39,7 @@ class LogoutListener
         }
 
         if (empty($logoutURL)) {
-            $logoutURL = $homePage
+            $logoutURL = $homePage;
         }
 
         $logoutResponse = new JsonResponse(
