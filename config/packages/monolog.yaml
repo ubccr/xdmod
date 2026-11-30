@@ -46,7 +46,7 @@ when@prod:
             file:
                 type: stream
                 path: '%log_dir%/exceptions.log'
-                level: debug
+                level: warning
                 channels: ['!event']
             console:
                 type: console
