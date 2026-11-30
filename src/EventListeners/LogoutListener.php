@@ -30,12 +30,18 @@ class LogoutListener
             $auth = new Simple($source);
             if ($auth->isAuthenticated()) {
                 $logoutURL = $auth->getLogoutURL($homePage);
+            }
+            Session::getSessionFromRequest()->cleanup();
+
+            if (isset($logoutURL)) {
                 break;
             }
         }
-        Session::getSessionFromRequest()->cleanup();
 
-        $logoutURL = $logoutURL ?? $homePage;
+        if (empty($logoutURL)) {
+            $logoutURL = $homePage
+        }
+
         $logoutResponse = new JsonResponse(
             data: ['returnTo' => $logoutURL],
             status: Response::HTTP_OK
