@@ -201,7 +201,7 @@ class InternalDashboardController extends BaseController
      * @return Response
      * @throws Exception
      */
-    #[IsGranted('mgr')]
+    #[MgrRequired]
     #[Route("/internal_dashboard/controllers/controller.php", name: "legacy_internal_dashboard_controllers", methods: ['POST', 'GET'])]
     public function controllers(Request $request): Response
     {
