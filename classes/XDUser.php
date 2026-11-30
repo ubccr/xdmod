@@ -2439,7 +2439,6 @@ SQL;
         $init_time = microtime();
         $session_id = $request->getSession()->getId();
         $user_id = $this->getUserID();
-        $session_token = md5($user_id . $session_id . $init_time);
 
         $record_query = "
             INSERT INTO SessionManager (
@@ -2465,7 +2464,7 @@ SQL;
 
         $pdo->execute($record_query, array(
             ':session_token' => $session_token,
-            ':session_id'    => $session_id,
+            ':session_id'    => md5($user_id . $session_id . $init_time),
             ':user_id'       => $user_id,
             ':ip_address'    => $request->getClientIp(),
             ':user_agent'    => $request->server->get('HTTP_USER_AGENT'),
