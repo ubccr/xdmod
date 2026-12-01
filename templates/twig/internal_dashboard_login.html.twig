@@ -101,7 +101,6 @@
 
                 if (decodedResponse) {
                     // XDMoD.TrackEvent('Login Window', 'Successful Internal Dashboard Login', document.getElementById('field_username').value);
-                    XDMoD.REST.token = data.results.token;
                     // presentLoginResponse('Welcome, ' + Ext.util.Format.htmlEncode(data.results.name) + '.', true, 'login_response');
                     parent.location.hash = loginHash;
                     parent.location.href = loginHref;

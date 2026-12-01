@@ -187,8 +187,7 @@ XDMoD.Module.JobViewer = Ext.extend(XDMoD.PortalModule, {
 
         var searchPanel = new XDMoD.Module.JobViewer.SearchPanel({
             id: 'job-viewer-search-panel',
-            jobViewer: this,
-            token: self.token
+            jobViewer: this
         });
 
         self.searchHistoryPanel.relayEvents(searchPanel, ['reload_root']);
