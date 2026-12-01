@@ -138,6 +138,11 @@ class HomeController extends BaseController
             'extjs_path' => 'gui/lib',
             'extjs_version' => 'extjs',
             'colors' => json_encode(json_decode(file_get_contents(CONFIG_DIR . '/colors1.json'), true)),
+            'rest_url' => sprintf(
+                '%s%s',
+                $this->parameters->get('xdmod.portal_settings.rest.base'),
+                $this->parameters->get('xdmod.portal_settings.rest.version')
+            ),
             'realms' => $realms,
             'tech_support_recipient' => $this->parameters->get('xdmod.portal_settings.general.tech_support_recipient'),
             'xdmod_portal_version' => \xd_versioning\getPortalVersion(),
