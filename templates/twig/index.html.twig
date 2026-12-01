@@ -60,7 +60,7 @@
     <!-- Libraries -->
     <script type="text/javascript" src={{ asset('gui/js/libraries/utilities.js') }}></script>
     <script type="text/javascript" src={{ asset('gui/js/SessionManager.js') }}></script>
-    <!-- RestProxy -->
+    <!-- RESTProxy -->
     <script type="text/javascript" src={{ asset('gui/js/RESTProxy.js') }}></script>
     <!-- REST Variables -->
     <script type="text/javascript">
@@ -125,7 +125,6 @@
 
     <script type="text/javascript">
         {% if realms|length is same as 0 %}
-        <!-- If we don't have any realms than make sure to alert the user. -->
         Ext.onReady(function () {
             Ext.MessageBox.alert(
                 'Invalid State Detected',
