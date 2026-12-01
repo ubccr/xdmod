@@ -44,25 +44,25 @@
 	$controller->registerOperation('enum_templates');	
 	$controller->registerOperation('build_from_template');	
 		 			
-	try {
-		$controller->invoke('REQUEST');
-	} catch (SessionExpiredException $see) {
-		// Report downloads are opened directly in the browser (not via an
-		// XHR from the portal), so the default JSON error would be shown to
-		// the user as raw text. Present a human readable page instead.
-		if (isset($_REQUEST['operation']) && $_REQUEST['operation'] === 'download_report') {
-			$portalUrl = rtrim(dirname(dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
-			try {
-				$portalTitle = xd_utilities\getConfiguration('general', 'title');
-			} catch (Exception $e) {
-				$portalTitle = 'XDMoD';
-			}
-			$url = htmlspecialchars($portalUrl, ENT_QUOTES, 'UTF-8');
-			$title = htmlspecialchars($portalTitle, ENT_QUOTES, 'UTF-8');
-			$jsPortalUrl = json_encode($portalUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-			http_response_code(401);
-			header('Content-Type: text/html; charset=UTF-8');
-			echo <<<HTML
+try {
+    $controller->invoke('REQUEST');
+} catch (SessionExpiredException $see) {
+    // Report downloads are opened directly in the browser (not via an
+    // XHR from the portal), so the default JSON error would be shown to
+    // the user as raw text. Present a human readable page instead.
+    if (isset($_REQUEST['operation']) && $_REQUEST['operation'] === 'download_report') {
+        $portalUrl = rtrim(dirname(dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
+        try {
+            $portalTitle = xd_utilities\getConfiguration('general', 'title');
+        } catch (Exception $e) {
+            $portalTitle = 'XDMoD';
+        }
+        $url = htmlspecialchars($portalUrl, ENT_QUOTES, 'UTF-8');
+        $title = htmlspecialchars($portalTitle, ENT_QUOTES, 'UTF-8');
+        $jsPortalUrl = json_encode($portalUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        http_response_code(401);
+        header('Content-Type: text/html; charset=UTF-8');
+        echo <<<HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -72,9 +72,9 @@
     <link rel="shortcut icon" href="{$url}gui/icons/favicon_static.ico">
 
 HTML;
-			// Same ExtJS library and gray theme as the portal.
-			ExtJS::loadSupportScripts($url . 'gui/lib');
-			echo <<<HTML
+        // Same ExtJS library and gray theme as the portal.
+        ExtJS::loadSupportScripts($url . 'gui/lib');
+        echo <<<HTML
     <script type="text/javascript">
         Ext.onReady(function () {
             var portalUrl = $jsPortalUrl;
@@ -117,9 +117,9 @@ HTML;
 </html>
 
 HTML;
-			exit;
-		}
-		throw $see;
-	}
+        exit;
+    }
+    throw $see;
+}
 
 ?>
