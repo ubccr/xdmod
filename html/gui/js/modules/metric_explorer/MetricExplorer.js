@@ -3799,9 +3799,9 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
             // still recorded (so it can be saved / undone) but the chart does
             // not need to be reloaded.
             this.suppressChartReload = record.get('enabled') === false &&
-                this.isDatasetDisabledInCurrentConfig(record.get('id'));
+                !this.wasDatasetEnabled(record.get('id'));
 
-            var saved;
+            let saved = false;
             try {
                 saved = this.saveQueryFunc(false);
             } finally {
@@ -6423,6 +6423,30 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
     },
 
     /**
+     * Check whether the data series with the provided id was enabled in the
+     * chart's last recorded configuration, i.e. before the change that is
+     * currently being saved.
+     *
+     * @param {String|Number} datasetId
+     * @return {Boolean} false only if the data series exists in the recorded
+     *                   configuration and is disabled; true otherwise.
+     */
+    wasDatasetEnabled: function(datasetId) {
+        if (!this.currentQueryRecord) {
+            return true;
+        }
+
+        const config = Ext.util.JSON.decode(this.currentQueryRecord.get('config') || '{}');
+        const dataSeries = config && config.data_series && config.data_series.data;
+        if (!Ext.isArray(dataSeries)) {
+            return true;
+        }
+
+        const dataset = dataSeries.find((series) => String(series.id) === String(datasetId));
+        return dataset === undefined || dataset.enabled !== false;
+    },
+
+    /**
      * @function handleChartModification
      *
      * Updates the metric explorer state due to a change in the chart.
@@ -6432,33 +6456,6 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
      * @param {string} action     the reason for the chart change
      *
      */
-    /**
-     * Check whether the data series with the provided id is disabled in the
-     * current chart's last recorded configuration.
-     *
-     * @param {String|Number} datasetId
-     * @return {Boolean} true if the data series exists in the recorded
-     *                   configuration and is disabled.
-     */
-    isDatasetDisabledInCurrentConfig: function(datasetId) {
-        if (!this.currentQueryRecord) {
-            return false;
-        }
-
-        var config = Ext.util.JSON.decode(this.currentQueryRecord.get('config') || '{}');
-        var dataSeries = config && config.data_series && config.data_series.data;
-        if (!Ext.isArray(dataSeries)) {
-            return false;
-        }
-
-        for (var i = 0; i < dataSeries.length; i++) {
-            if (String(dataSeries[i].id) === String(datasetId)) {
-                return dataSeries[i].enabled === false;
-            }
-        }
-        return false;
-    },
-
     handleChartModification: function(changeStack, chartData, action) {
 
         switch (action) {
