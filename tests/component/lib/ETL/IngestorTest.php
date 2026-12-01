@@ -51,7 +51,7 @@ class IngestorTest extends \PHPUnit\Framework\TestCase
 
         if ( ! empty($result['stdout']) ) {
             foreach ( explode(PHP_EOL, trim($result['stdout'])) as $line ) {
-                $this->assertMatchesRegularExpression('/\[warning\]/', $line);
+                $this->assertMatchesRegularExpression('/\[WARNING\]/', $line);
                 $numWarnings++;
             }
         }
@@ -133,7 +133,7 @@ class IngestorTest extends \PHPUnit\Framework\TestCase
         $recordsLoaded = array();
 
         foreach ( explode(PHP_EOL, trim($result['stdout'])) as $line ) {
-            if ( false !== strpos($line, '[notice]') ) {
+            if ( false !== strpos($line, '[NOTICE]') ) {
                 $matches = array();
                 if ( preg_match('/xdmod.structured-file.read-people-([0-9])/', $line, $matches) ) {
                     $number = $matches[1];
@@ -168,7 +168,7 @@ class IngestorTest extends \PHPUnit\Framework\TestCase
 
         $this->assertEquals(1, $result['exit_status'], "Exit code");
         $this->assertMatchesRegularExpression(
-            "/\\[error\\].*1264 Out of range value for column 'resource_id'/",
+            "/\\[ERROR\\].*1264 Out of range value for column 'resource_id'/",
             $result['stdout'],
             "Std Out"
         );
@@ -232,7 +232,7 @@ class IngestorTest extends \PHPUnit\Framework\TestCase
 
         foreach ( explode(PHP_EOL, trim($result['stdout'])) as $line ) {
             $matches = array();
-            if ( false !== strpos($line, '[notice]')
+            if ( false !== strpos($line, '[NOTICE]')
                  && false !== strpos($line, 'xdmod.configuration-file.read-resource-types')
                  && preg_match('/records_loaded:\s*([0-9]+)/', $line, $matches) ) {
                 $recordsLoaded = $matches[1];
