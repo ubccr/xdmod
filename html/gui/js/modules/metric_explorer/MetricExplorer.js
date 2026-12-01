@@ -3798,8 +3798,8 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
             // still disabled, does not change what is plotted. The change is
             // still recorded (so it can be saved / undone) but the chart does
             // not need to be reloaded.
-            this.suppressChartReload = record.get('enabled') === false &&
-                !this.wasDatasetEnabled(record.get('id'));
+            this.suppressChartReload = record.get('enabled') === false
+                && !this.wasDatasetEnabled(record.get('id'));
 
             let saved = false;
             try {
@@ -6431,7 +6431,7 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
      * @return {Boolean} false only if the data series exists in the recorded
      *                   configuration and is disabled; true otherwise.
      */
-    wasDatasetEnabled: function(datasetId) {
+    wasDatasetEnabled(datasetId) {
         if (!this.currentQueryRecord) {
             return true;
         }
