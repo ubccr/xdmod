@@ -2100,6 +2100,9 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
     show_remainder: false,
     timeseries: true,
     featured: false,
+    // Set while recording a change that does not affect the plotted data
+    // (e.g. editing a disabled data series) so the chart is not reloaded.
+    suppressChartReload: false,
     yAxis: {},
     xAxis: {},
     legend: {},
@@ -3791,7 +3794,19 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
          * @param {Object} operation
          **/
         this.datasetStoreOnUpdate = function(s, record, operation) {
-            var saved = this.saveQueryFunc(false);
+            // A change to a data series that was already disabled, and is
+            // still disabled, does not change what is plotted. The change is
+            // still recorded (so it can be saved / undone) but the chart does
+            // not need to be reloaded.
+            this.suppressChartReload = record.get('enabled') === false &&
+                this.isDatasetDisabledInCurrentConfig(record.get('id'));
+
+            var saved;
+            try {
+                saved = this.saveQueryFunc(false);
+            } finally {
+                this.suppressChartReload = false;
+            }
             if (saved === false) {
                 return false;
             }
@@ -6417,6 +6432,33 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
      * @param {string} action     the reason for the chart change
      *
      */
+    /**
+     * Check whether the data series with the provided id is disabled in the
+     * current chart's last recorded configuration.
+     *
+     * @param {String|Number} datasetId
+     * @return {Boolean} true if the data series exists in the recorded
+     *                   configuration and is disabled.
+     */
+    isDatasetDisabledInCurrentConfig: function(datasetId) {
+        if (!this.currentQueryRecord) {
+            return false;
+        }
+
+        var config = Ext.util.JSON.decode(this.currentQueryRecord.get('config') || '{}');
+        var dataSeries = config && config.data_series && config.data_series.data;
+        if (!Ext.isArray(dataSeries)) {
+            return false;
+        }
+
+        for (var i = 0; i < dataSeries.length; i++) {
+            if (String(dataSeries[i].id) === String(datasetId)) {
+                return dataSeries[i].enabled === false;
+            }
+        }
+        return false;
+    },
+
     handleChartModification: function(changeStack, chartData, action) {
 
         switch (action) {
@@ -6436,7 +6478,9 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
                 this.loadQuery(JSON.parse(chartData.config), true);
                 break;
             case 'add':
-                this.reloadChart();
+                if (!this.suppressChartReload) {
+                    this.reloadChart();
+                }
                 break;
             default:
                 // do nothing
