@@ -43,7 +43,7 @@ class LogoutListener
         }
 
         $logoutResponse = new JsonResponse(
-            data: ['returnTo' => $logoutURL],
+            data: ['redirectTo' => $logoutURL],
             status: Response::HTTP_OK
         );
 

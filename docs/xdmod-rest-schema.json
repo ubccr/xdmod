@@ -598,12 +598,6 @@ layout: null
             }
         },
         "securitySchemes": {
-            "cookie_xdmod_token": {
-                "type": "apiKey",
-                "description": "API token via a cookie",
-                "name": "xdmod_token",
-                "in": "cookie"
-            },
             "http_bearer": {
                 "type": "http",
                 "scheme": "bearer",
@@ -617,18 +611,6 @@ layout: null
             }
         },
         "examples": {
-            "empty-token": {
-                "value": {
-                    "success": false,
-                    "count": 0,
-                    "total": 0,
-                    "totalCount": 0,
-                    "results": [],
-                    "data": [],
-                    "message": "No token provided.",
-                    "code": 0
-                }
-            },
             "invalid-token": {
                 "value": {
                     "success": false,
@@ -656,7 +638,6 @@ layout: null
         }
     },
     "security": [
-        { "cookie_xdmod_token": [] }
     ],
     "paths": {
         "/controllers/user_interface.php": {
@@ -669,7 +650,6 @@ layout: null
                 "deprecated": true,
                 "description": "The usage tab uses a controller style API. A single URL is used with a mandatory `operation` form parameter to determine which action to perform. This controller endpoint is deprecated and will be removed in a future release of XDMoD.",
                 "security": [
-                    { "cookie_xdmod_token": [] },
                     { "http_bearer": [] },
                     { "query_param_bearer": [] }
                 ],
@@ -759,7 +739,6 @@ layout: null
                 "deprecated": true,
                 "description": "The metric explorer tab uses a controller style API for some operation. A single URL is used with a mandatory `operation` form parameter to determine which action to perform. This controller endpoint is deprecated and will be removed in a future release of XDMoD.",
                 "security": [
-                    { "cookie_xdmod_token": [] },
                     { "http_bearer": [] },
                     { "query_param_bearer": [] }
                 ],
@@ -1186,7 +1165,7 @@ layout: null
                 }
             }
         },
-        "/auth/login": {
+        "/login": {
             "post": {
                 "tags": [
                     "Authentication API"
@@ -1246,7 +1225,7 @@ layout: null
                 }
             }
         },
-        "/auth/logout": {
+        "/logout": {
             "post": {
                 "tags": [
                     "Authentication API"
@@ -1264,17 +1243,13 @@ layout: null
                                     "type": "object",
                                     "additionalProperties": false,
                                     "properties": {
-                                        "success": {
-                                            "type": "boolean"
-                                        },
-                                        "message": {
+                                        "redirectTo": {
                                             "type": "string",
-                                            "description": "Human readable message indicating if logout was successful"
+                                            "description": "Redirect to this URL to complete the logout process."
                                         }
                                     },
                                     "example": {
-                                        "success": true,
-                                        "message": "User logged out successfully"
+                                        "redirectTo": "/"
                                     }
                                 }
                             }
@@ -1283,7 +1258,7 @@ layout: null
                 }
             }
         },
-        "/auth/idpredirect": {
+        "/idpredirect": {
             "get": {
                 "tags": [
                     "Authentication API"
@@ -1307,7 +1282,7 @@ layout: null
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "description": "The URL to open",
+                                    "description": "The identity provider's authentication URL",
                                     "type": "string"
                                 }
                             }
@@ -2784,8 +2759,7 @@ layout: null
                 "description": "On success, streams chunks of data of type `text/plain`. The beginning of each chunk is a string of hex digits indicating the size of the chunk data in octets, followed by `\\r\\n`, followed by the chunk data, followed by another `\\r\\n`. The first chunk contains an array that contains the `display` property of each obtained field. Each subsequent chunk contains an array that contains the obtained field values for the next row of raw data. The final chunk is of length zero to indicate the end of the stream.",
                 "operationId": "get-warehouse-raw-data",
                 "security": [
-                    { "http_bearer": [] },
-                    { "query_param_bearer": [] }
+                    { "http_bearer": [] }
                 ],
                 "parameters": [
                     { "$ref": "#/components/parameters/start_date" },

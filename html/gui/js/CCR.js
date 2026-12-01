@@ -1051,7 +1051,7 @@ CCR.xdmod.ui.actionLogout = function () {
             },
             success: function (response) {
                 const data = Ext.decode(response.responseText);
-                location.href = data.returnTo;
+                location.href = data.redirectTo;
             }
         });
     }
