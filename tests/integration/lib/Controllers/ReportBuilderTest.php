@@ -155,7 +155,8 @@ class ReportBuilderTest extends BaseTest
         $this->assertEquals(401, $response[1]['http_code']);
         $this->assertEquals('text/html; charset=UTF-8', $response[1]['content_type']);
         $this->assertStringContainsString('Your session has expired', $response[0]);
-        $this->assertStringContainsString('<a href="/">log in to XDMoD</a>', $response[0]);
+        $this->assertStringContainsString("title: 'Session Expired'", $response[0]);
+        $this->assertStringContainsString('<a href="/">Log in to XDMoD</a>', $response[0]);
     }
 
     /**
