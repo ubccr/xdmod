@@ -138,6 +138,44 @@ class ReportBuilderTest extends BaseTest
     }
 
     /**
+     * Report download links are opened directly in the browser, so when the
+     * session has expired the user should get a human readable page rather
+     * than the raw JSON error.
+     */
+    public function testDownloadReportSessionExpired()
+    {
+        $params = array(
+            'operation' => 'download_report',
+            'report_loc' => '3-1614908275-PVe1U',
+            'format' => 'pdf'
+        );
+
+        $response = $this->helper->get('/controllers/report_builder.php', $params);
+
+        $this->assertEquals(401, $response[1]['http_code']);
+        $this->assertEquals('text/html; charset=UTF-8', $response[1]['content_type']);
+        $this->assertStringContainsString('Your session has expired', $response[0]);
+        $this->assertStringContainsString('<a href="/">log in to XDMoD</a>', $response[0]);
+    }
+
+    /**
+     * Other report builder operations are XHR requests made by the portal and
+     * must keep returning the JSON session expired error.
+     */
+    public function testNonDownloadOperationSessionExpiredIsJson()
+    {
+        $params = array(
+            'operation' => 'enum_reports'
+        );
+
+        $response = $this->helper->post('/controllers/report_builder.php', null, $params);
+
+        $this->assertEquals(401, $response[1]['http_code']);
+        $this->assertEquals('application/json', $response[1]['content_type']);
+        $this->assertEquals('Session Expired', $response[0]['message']);
+    }
+
+    /**
      * @dataProvider provideEnumAvailableCharts
      * @param array $options
      * @throws \Exception
