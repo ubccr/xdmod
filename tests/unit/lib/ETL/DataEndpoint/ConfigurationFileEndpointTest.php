@@ -47,7 +47,7 @@ class ConfigurationFileEndpointTest extends \PHPUnit\Framework\TestCase
 
         $this->logger = Log::factory('PHPUnit', $conf);
         parent::__construct($name, $data, $dataName);
-    }  // __construct()
+    }
 
     /**
      * Create a uniquely named configuration file for each test. The unique name ensures that
@@ -82,7 +82,7 @@ class ConfigurationFileEndpointTest extends \PHPUnit\Framework\TestCase
         $endpoint->parse();
 
         $this->assertEquals(array('HPC', 'HTC'), $this->getAbbrevs($endpoint));
-    }  // testParseAfterVerify()
+    }
 
     /**
      * Test #2: Parsing after verify() leaves the file handle open returns the merged
@@ -105,7 +105,7 @@ class ConfigurationFileEndpointTest extends \PHPUnit\Framework\TestCase
         $endpoint->parse();
 
         $this->assertEquals(array('HPC', 'HTC', 'Kubernetes'), $this->getAbbrevs($endpoint));
-    }  // testParseAfterVerifyLeaveConnected()
+    }
 
     /**
      * Test #3: parse() restores the original path and can be called more than once.
@@ -123,7 +123,7 @@ class ConfigurationFileEndpointTest extends \PHPUnit\Framework\TestCase
         $endpoint->parse();
         $this->assertEquals($this->path, $endpoint->getPath());
         $this->assertEquals(array('HPC', 'HTC'), $this->getAbbrevs($endpoint));
-    }  // testParseRestoresPathAndIsRepeatable()
+    }
 
     /**
      * Create a configurationfile endpoint using the same filter as the resource types ETL
