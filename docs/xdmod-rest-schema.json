@@ -526,9 +526,6 @@ layout: null
                             "$ref": "#/components/schemas/warehouse-error"
                         },
                         "examples": {
-                            "empty-token": {
-                                "$ref": "#/components/examples/empty-token"
-                            },
                             "invalid-token": {
                                 "$ref": "#/components/examples/invalid-token"
                             },
