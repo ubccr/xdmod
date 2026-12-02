@@ -5,7 +5,6 @@ framework:
     error_controller: CCR\Errors\ErrorController
     handle_all_throwables: true
     secret: '%env(APP_SECRET)%'
-    csrf_protection: true
     http_method_override: false
     session:
         handler_id: null
