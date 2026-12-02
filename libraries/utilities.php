@@ -10,9 +10,7 @@ namespace xd_utilities;
 
 use CCR\Configuration\IniConfiguration;
 use Exception;
-use Psr\Log\NullLogger;
 use UnexpectedValueException;
-
 
 /**
  * This file contains miscellaneous utility functions. Among these utility functions are a group of functions designed
