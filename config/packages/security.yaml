@@ -35,7 +35,6 @@ security:
                 - CCR\Security\Authenticators\SimpleSamlPhpAuthenticator
             switch_user: true
             logout:
-                enable_csrf: true
                 path: /logout
             entry_point: CCR\Security\Authenticators\FormLoginAuthenticator
     access_control:

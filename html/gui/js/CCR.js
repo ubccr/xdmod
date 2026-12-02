@@ -1046,9 +1046,6 @@ CCR.xdmod.ui.actionLogout = function () {
         Ext.Ajax.request({
             url: '/logout',
             method: 'POST',
-            params: {
-                _csrf_token: CCR.xdmod.csrf_token
-            },
             success: function (response) {
                 const data = Ext.decode(response.responseText);
                 location.href = data.redirectTo;
