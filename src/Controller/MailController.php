@@ -59,7 +59,6 @@ class MailController extends BaseController
         // the rest stack migration is complete.
         $message = $this->getStringParam($request, 'message', true, null, RESTRICTION_NON_EMPTY);
         $username = $this->getStringParam($request, 'username', true, null, RESTRICTION_NON_EMPTY);
-        $token = $this->getStringParam($request, 'token', true, null, RESTRICTION_NON_EMPTY);
         $timestamp = $this->getStringParam($request, 'timestamp', true, null, RESTRICTION_NON_EMPTY);
         $email = $this->getEmailParam($request, 'email', true);
         $reason = $this->getStringParam($request, 'reason', false, 'contact');
@@ -83,7 +82,7 @@ class MailController extends BaseController
         $message = "Below is a $message_type from '$name' ($email):\n\n";
         $message .= $message;
         $message .= "\n------------------------\n\nSession Tracking Data:\n\n  ";
-        $message .= "$userInfo\n\n  Token:        $token\n  Timestamp:    $timestamp";
+        $message .= "$userInfo\n\n  Timestamp:    $timestamp";
 
         try {
             //Original sender's e-mail must be in the 'fromAddress' field for the XDMoD Request Tracker to function

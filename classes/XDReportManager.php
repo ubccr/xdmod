@@ -169,7 +169,7 @@ class XDReportManager
         return (empty($filename) == true) ? 'xdmod_report' : $filename;
     }
 
-    public function getPreviewData($report_id, $token, $charts_per_page)
+    public function getPreviewData($report_id, $charts_per_page)
     {
         $report_data = $this->loadReportData($report_id, false);
 
@@ -439,8 +439,7 @@ class XDReportManager
                 = '/reports/builder/image?type=chart_pool&ref='
                 . $entry['user_id']
                 . ';'
-                . $entry['insertion_rank']
-                . '&token=';
+                . $entry['insertion_rank'];
 
             $chartEntries[] = array(
                 'chart_id'               => $entry['chart_id'],
@@ -623,8 +622,7 @@ class XDReportManager
                 . ';'
                 . $entry['ordering']
                 . '&dc='
-                . $this->generateUID()
-                . '&token=';
+                . $this->generateUID();
 
             $chart_data['ordering'] = $entry['ordering'];
 

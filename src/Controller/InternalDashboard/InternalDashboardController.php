@@ -56,7 +56,6 @@ class InternalDashboardController extends BaseController
             'user' => $user,
             'extjs_path' => 'gui/lib',
             'extjs_version' => 'extjs',
-            'rest_token' => $user->getToken(),
             'rest_url' => sprintf(
                 '%s%s',
                 \xd_utilities\getConfiguration('rest', 'base'),
