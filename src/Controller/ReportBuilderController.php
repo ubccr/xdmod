@@ -253,11 +253,10 @@ class ReportBuilderController extends BaseController
         $user = XDUser::getUserByUserName($this->getUser()->getUserIdentifier());
 
         $reportId = $this->getStringParam($request, 'report_id', true);
-        $token = $this->getStringParam($request, 'token', true);
         $chartsPerPage = $this->getIntParam($request, 'charts_per_page', true);
 
         $reportManager = new \XDReportManager($user);
-        $charts = $reportManager->getPreviewData($reportId, $token, $chartsPerPage);
+        $charts = $reportManager->getPreviewData($reportId, $chartsPerPage);
 
         return $this->json([
             'report_id' => $reportId,

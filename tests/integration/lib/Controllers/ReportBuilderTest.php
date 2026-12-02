@@ -698,7 +698,7 @@ class ReportBuilderTest extends BaseTest
      *       "queue": [
      *           {
      *               "chart_id": <string>,
-     *               "thumbnail_link": <string> ( "/report_image_renderer.php?type=chart_pool&ref=3;19&token=" ),
+     *               "thumbnail_link": <string> ( "/report_image_renderer.php?type=chart_pool&ref=3;19" ),
      *               "chart_title": <string>,
      *               "chart_drill_details": <string>,
      *               "chart_date_description": <string> ( "2018-02-01 to 2018-02-28" ),
