@@ -67,7 +67,7 @@ SQL;
                 self::throwUnauthorized(self::INVALID_TOKEN_MESSAGE);
             }
 
-            $expectedToken = $row[0]['token'];
+            $expectedTokenHash = $row[0]['token'];
             $expiresOn = $row[0]['expires_on'];
             $dbUserId = $row[0]['user_id'];
 
@@ -79,7 +79,7 @@ SQL;
             }
 
             // finally check that the provided token matches its stored hash.
-            if (!password_verify($token, $expectedToken)) {
+            if (!password_verify($token, $expectedTokenHash)) {
                 self::throwUnauthorized(self::INVALID_TOKEN_MESSAGE);
             }
             $username = XDUser::getUserByID($dbUserId)->getUsername();
