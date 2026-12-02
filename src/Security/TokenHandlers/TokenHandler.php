@@ -89,7 +89,7 @@ SQL;
                 $claims = JsonWebToken::decode($accessToken);
             } catch (ExpiredException $e) {
                 self::throwUnauthorized(self::EXPIRED_TOKEN_MESSAGE);
-            } catch (UnexpectedValueException | SignatureInvalidException $e) {
+            } catch (\UnexpectedValueException | SignatureInvalidException $e) {
                 self::throwUnauthorized(self::INVALID_TOKEN_MESSAGE);
             }
             $username = $claims->sub;
