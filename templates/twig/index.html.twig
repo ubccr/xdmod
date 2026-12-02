@@ -180,6 +180,7 @@
 
         {% if is_granted('IS_IMPERSONATOR') %}
         CCR.xdmod.ui.isImpersonating = true;
+        CCR.xdmod.ui.exitImpersonationURL = '{{ impersonation_exit_url() }}';
         {% else %}
         CCR.xdmod.ui.isImpersonating = false;
         {% endif %}

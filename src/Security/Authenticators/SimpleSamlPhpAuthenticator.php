@@ -71,6 +71,7 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
             || !$request->isMethod('GET')
             || !$this->httpUtils->checkRequestPath($request, 'xdmod_home')
             || empty($referer)
+            || $request->query->has('_switch_user')
         ) {
             return false;
         }

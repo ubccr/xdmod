@@ -405,8 +405,8 @@ XDMoD.CurrentUsers = Ext.extend(Ext.Panel, {
                         handler: function () {
                             var uid = existingUserGrid.getSelectionModel().getSelected().data.id;
                             var username = existingUserGrid.getSelectionModel().getSelected().data.username;
-                            console.log('Logging in as User Id: ' + uid);
-                            window.open('/?_switch_user=' + username);
+                            const params = new URLSearchParams({'_switch_user': username});
+                            location.href = '/?' + params.toString();
                         }
                     },
 
