@@ -71,7 +71,7 @@ class Table extends SchemaEntity implements iEntity, iDiscoverableEntity, iAlter
      * ------------------------------------------------------------------------------------------
      */
 
-    public function __construct($config, $systemQuoteChar = null, LoggerInterface $logger = null)
+    public function __construct($config, string $systemQuoteChar = '', LoggerInterface $logger = null)
     {
         // Property merging is performed first so the values can be used in the constructor
         parent::mergeProperties($this->localRequiredProperties, $this->localProperties);
@@ -135,6 +135,12 @@ class Table extends SchemaEntity implements iEntity, iDiscoverableEntity, iAlter
                 // Normalize property values to lowercase to match MySQL behavior
                 if ( 'comment' != $property ) {
                     $value = strtolower($value);
+                }
+                // Fold the utf8mb3 character set family back to the legacy "utf8" spelling
+                // so that servers reporting either name compare as equal. See
+                // Entity::normalizeCharsetName().
+                if ( 'charset' == $property || 'collation' == $property ) {
+                    $value = $this->normalizeCharsetName($value);
                 }
                 break;
 
