@@ -105,11 +105,9 @@ function getConfigurationSection($section)
 }
 
 /**
- * Load the configuration data.
- *
- * @return array
+ * Initialize the cached configuration if needed.
  */
-function loadConfiguration()
+function loadConfiguration(): void
 {
     /**
      * @var IniConfiguration|null $iniConfig
@@ -119,9 +117,6 @@ function loadConfiguration()
     if (null === $iniConfig) {
         $iniConfig = new IniConfiguration(CONFIG_PORTAL_SETTINGS);
     }
-
-    // We return iniData to maintain the original behavior of this function.
-    return $iniConfig->getIniData();
 }
 
 /**

@@ -5,14 +5,9 @@ namespace UnitTests\Configuration;
 use CCR\Configuration\IniConfiguration;
 use PHPUnit\Framework\TestCase;
 use Exception;
-use Psr\Log\NullLogger;
+use ArgumentCountError;
+use TypeError;
 
-/**
- * This class is responsible for testing that the functionality of the IniConfiguration class is working as expected,
- * and that the functionality of `IniConfiguration::getConfigurationOption` exactly matches
- * `xd_utilities\getConfiguration` and `IniConfiguration::getConfigurationSection` exactly matches
- * `xd_utilities\getConfigurationSection`.
- */
 class IniConfigurationTest extends TestCase
 {
     /**
@@ -26,11 +21,6 @@ class IniConfigurationTest extends TestCase
     private string $iniFile;
 
     /**
-     * Legacy snapshots paired with each instance, including instances predating edits.
-     */
-    private \SplObjectStorage $legacySnapshots;
-
-    /**
      * Create and seed initial temporary file.
      *
      * @return void
@@ -38,7 +28,6 @@ class IniConfigurationTest extends TestCase
      */
     protected function setUp(): void
     {
-        $this->legacySnapshots = new \SplObjectStorage();
         // Keep fixtures independent of installed configuration and concurrent runs.
         $this->directory = sys_get_temp_dir() . '/xdmod-ini-' . bin2hex(random_bytes(8));
         mkdir($this->directory, 0700);
@@ -68,133 +57,13 @@ class IniConfigurationTest extends TestCase
         rmdir($this->directory);
     }
 
-    /**
-     * Load each fixture ( IniConfiguration, and xd_utilities\loadConfiguration ), since the path used in the original
-     * configuration code is a constant, a child process is used to set it without touching installed files
-     * or redefining constants in PHPUnit. Once constructed, we retain its snapshot so we can use it to test against.
-     */
     private function createConfiguration(): IniConfiguration
     {
-        // new Symfony configuration.
-        $configuration = new IniConfiguration($this->iniFile, new NullLogger());
-
-        // A script that calls / serializes original configuration code.
-        // $argv[1] is the ini file, $argv[2] is the utilities.php file.
-        $script = <<<'PHP'
-        define('CONFIG_PORTAL_SETTINGS', $argv[1]);
-        require $argv[2];
-        echo serialize(\xd_utilities\loadConfiguration());
-        PHP;
-
-        $pipes = [];
-        # exceute the above script, echoing the serialized configuration.
-        $process = proc_open(
-            [PHP_BINARY, '-r', $script, $this->iniFile, BASE_DIR . '/libraries/utilities.php'],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
-        );
-        $this->assertIsResource($process);
-        try {
-            $output = stream_get_contents($pipes[1]);
-            $errors = stream_get_contents($pipes[2]);
-        } finally {
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $status = proc_close($process);
-        }
-        $this->assertSame(0, $status, $errors);
-
-        # unserialize the output, so taht we can save it off to compare against for tests.
-        $snapshot = unserialize($output, ['allowed_classes' => false]);
-        $this->assertIsArray($snapshot);
-
-        # save this so we can compare it to the new configuration.
-        $this->legacySnapshots[$configuration] = $snapshot;
-
-        return $configuration;
+        return new IniConfiguration($this->iniFile);
     }
 
     /**
-     * Helper function that compares IniConfiguration::getConfigurationOption to it's match, `xd_utilities\getConfiguration`.
-     */
-    private function getMatchingOption(IniConfiguration $configuration, string $section, ?string $option = null): mixed
-    {
-        return $this->compareLookup(
-            $configuration,
-            fn () => $configuration->getConfigurationOption($section, $option),
-            fn () => \xd_utilities\getConfiguration($section, $option)
-        );
-    }
-
-    /**
-     * Helper function that compares IniConfiguration::getConfigurationSection to it's match `xd_utilities\getConfigurationSection`.
-     */
-    private function getMatchingSection(IniConfiguration $configuration, string $section): mixed
-    {
-        return $this->compareLookup(
-            $configuration,
-            fn () => $configuration->getConfigurationSection($section),
-            fn () => \xd_utilities\getConfigurationSection($section)
-        );
-    }
-
-    /**
-     * Helper function that handles the actual comparison of new vs. old code.
-     * Supply the real legacy loader's snapshot through its cache, restoring any
-     * prior state afterward. Compare exact value types or exception class/message;
-     * rethrow only after comparison so existing expectException checks still apply.
-     */
-    private function compareLookup(IniConfiguration $configuration, callable $modern, callable $legacy): mixed
-    {
-        $hadCache = array_key_exists('iniData', $GLOBALS);
-
-        # Save off any values in `iniData` so that we can restore them after the test.
-        $original = $GLOBALS['iniData'] ?? null;
-
-        # Store the legacy loader's snapshot in $GLOBALS['iniData'] so that it can be used in the `xd_utilities\*`
-        # functions.
-        $GLOBALS['iniData'] = $this->legacySnapshots[$configuration];
-        try {
-            $modernValue = $legacyValue = null;
-            $modernError = $legacyError = null;
-            try {
-                $modernValue = $modern();
-            } catch (Exception $exception) {
-                $modernError = $exception;
-            }
-            try {
-                $legacyValue = $legacy();
-            } catch (Exception $exception) {
-                $legacyError = $exception;
-            }
-
-            # Make sure that if there was an error, that the class and messages match.
-            $this->assertSame(
-                $legacyError === null ? null : [get_class($legacyError), $legacyError->getMessage()],
-                $modernError === null ? null : [get_class($modernError), $modernError->getMessage()]
-            );
-
-            # If the symfony code had an error, throw it so it can be expected by the test.
-            if ($modernError !== null) {
-                throw $modernError;
-            }
-
-            # Make sure that the values match.
-            $this->assertSame($legacyValue, $modernValue);
-
-            return $modernValue;
-        } finally {
-            # Reset or clean the global cache of the original configuration data.
-            if ($hadCache) {
-                $GLOBALS['iniData'] = $original;
-            } else {
-                unset($GLOBALS['iniData']);
-            }
-        }
-    }
-
-    /**
-     * Create a new file in the settings.d directory so that we can test how both sets of code handle those.
+     * Create a new file in the settings.d directory for tests that exercise partial configuration files.
      *
      * @param string $name the name of the file to create
      * @param string $contents the content to use in the creation of the file.
@@ -219,9 +88,9 @@ class IniConfigurationTest extends TestCase
     {
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
         $expected = ['title' => 'Original', 'retained' => 'Keep'];
-        $this->assertSame($expected, $this->getMatchingSection($configuration, 'general'));
+        $this->assertSame($expected, $configuration->getConfigurationSection('general'));
     }
 
     /**
@@ -234,8 +103,8 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
-        $this->assertSame('Keep', $this->getMatchingOption($configuration, 'general', 'retained'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
+        $this->assertSame('Keep', $configuration->getConfigurationOption('general', 'retained'));
     }
 
     /**
@@ -248,8 +117,8 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('https://example.org', $this->getMatchingOption($configuration, 'module', 'url'));
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('https://example.org', $configuration->getConfigurationOption('module', 'url'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
     }
 
     /**
@@ -262,10 +131,10 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('New', $this->getMatchingOption($configuration, 'general', 'added'));
+        $this->assertSame('New', $configuration->getConfigurationOption('general', 'added'));
         $this->assertSame(
             ['title' => 'Original', 'retained' => 'Keep', 'added' => 'New'],
-            $this->getMatchingSection($configuration, 'general')
+            $configuration->getConfigurationSection('general')
         );
     }
 
@@ -279,7 +148,7 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('Replaced', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('Replaced', $configuration->getConfigurationOption('general', 'title'));
     }
 
     /**
@@ -294,9 +163,9 @@ class IniConfigurationTest extends TestCase
 
         $this->assertSame(
             ['title' => 'Replaced', 'retained' => 'Keep'],
-            $this->getMatchingSection($configuration, 'general')
+            $configuration->getConfigurationSection('general')
         );
-        $this->assertSame('Keep', $this->getMatchingOption($configuration, 'general', 'retained'));
+        $this->assertSame('Keep', $configuration->getConfigurationOption('general', 'retained'));
     }
 
     /**
@@ -310,7 +179,7 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('Local', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('Local', $configuration->getConfigurationOption('general', 'title'));
     }
 
     /**
@@ -323,7 +192,7 @@ class IniConfigurationTest extends TestCase
 
         $configuration = $this->createConfiguration();
 
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
     }
 
     /**
@@ -336,7 +205,7 @@ class IniConfigurationTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage("Undefined configuration section: 'missing'");
 
-        $this->getMatchingSection($configuration, 'missing');
+        $configuration->getConfigurationSection('missing');
     }
 
     /**
@@ -349,7 +218,7 @@ class IniConfigurationTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage("Option 'missing' does not exist in section 'general'");
 
-        $this->getMatchingOption($configuration, 'general', 'missing');
+        $configuration->getConfigurationOption('general', 'missing');
     }
 
     /**
@@ -364,9 +233,9 @@ class IniConfigurationTest extends TestCase
         $configuration = $this->createConfiguration();
 
         foreach (['empty' => '', 'zero' => '0', 'disabled' => '', 'enabled' => '1', 'null_value' => ''] as $key => $value) {
-            $this->assertSame($value, $this->getMatchingOption($configuration, 'values', $key), $key);
+            $this->assertSame($value, $configuration->getConfigurationOption('values', $key), $key);
         }
-        $this->assertSame(['first', 'second'], $this->getMatchingOption($configuration, 'values', 'items'));
+        $this->assertSame(['first', 'second'], $configuration->getConfigurationOption('values', 'items'));
     }
 
     /**
@@ -433,7 +302,7 @@ class IniConfigurationTest extends TestCase
 
         $this->expectException(Exception::class);
         $this->expectExceptionMessage("Undefined configuration section: 'general'");
-        $this->getMatchingSection($configuration, 'general');
+        $configuration->getConfigurationSection('general');
     }
 
     /**
@@ -445,7 +314,7 @@ class IniConfigurationTest extends TestCase
         $this->writeOverride('empty.ini', '');
         $configuration = $this->createConfiguration();
 
-        $this->assertSame(['title' => 'Original', 'retained' => 'Keep'], $this->getMatchingSection($configuration, 'general'));
+        $this->assertSame(['title' => 'Original', 'retained' => 'Keep'], $configuration->getConfigurationSection('general'));
     }
 
     /**
@@ -460,7 +329,7 @@ class IniConfigurationTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Configuration section not specified');
 
-        $this->getMatchingOption($configuration, $section);
+        $configuration->getConfigurationOption($section, 'title');
     }
 
     public static function provideEmptySections(): array
@@ -469,66 +338,66 @@ class IniConfigurationTest extends TestCase
     }
 
     /**
-     * Verify omitted, null, empty, and zero options are rejected even if a zero
-     * key exists, documenting the legacy-compatible empty() validation.
-     *
      * @dataProvider provideEmptyOptions
      */
-    public function testEmptyOptionIsRejected(?string $option, bool $omitted): void
+    public function testEmptyOptionIsRejected(string $option): void
     {
         file_put_contents($this->iniFile, "[general]\n0 = Zero\n");
         $configuration = $this->createConfiguration();
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Configuration option not specified');
 
-        if ($omitted) {
-            $this->getMatchingOption($configuration, 'general');
-        } else {
-            $this->getMatchingOption($configuration, 'general', $option);
-        }
+        $configuration->getConfigurationOption('general', $option);
     }
 
     public static function provideEmptyOptions(): array
     {
-        return [
-            'omitted' => [null, true],
-            'null' => [null, false],
-            'empty string' => ['', false],
-            'zero string' => ['0', false],
-        ];
+        return ['empty string' => [''], 'zero string' => ['0']];
     }
 
-    /**
-     * Verify both APIs throw the same Exception class and messages for invalid
-     * lookups, protecting migration compatibility using the same temporary files.
-     *
-     * @dataProvider provideLegacyLookupErrors
-     */
-    public function testLookupErrorsMatchLegacy(string $section, ?string $key, bool $wholeSection, string $message): void
+    public function testOptionArgumentIsRequired(): void
     {
-        file_put_contents($this->iniFile, "[general]\ntitle = Original\n0 = Zero\n");
         $configuration = $this->createConfiguration();
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage($message);
+        $this->expectException(ArgumentCountError::class);
 
-        if ($wholeSection) {
-            $this->getMatchingSection($configuration, $section);
-        } else {
-            $this->getMatchingOption($configuration, $section, $key);
-        }
+        $configuration->getConfigurationOption('general');
     }
 
-    public static function provideLegacyLookupErrors(): array
+    public function testNullOptionIsRejected(): void
     {
-        return [
-            'empty section' => ['', null, true, 'Configuration section not specified'],
-            'zero section' => ['0', null, true, 'Configuration section not specified'],
-            'missing section' => ['missing', null, true, "Undefined configuration section: 'missing'"],
-            'missing key' => ['general', 'missing', false, "Option 'missing' does not exist in section 'general'"],
-            'empty key' => ['general', '', false, 'Configuration option not specified'],
-            'zero key' => ['general', '0', false, 'Configuration option not specified'],
-            'null key' => ['general', null, false, 'Configuration option not specified'],
-        ];
+        $configuration = $this->createConfiguration();
+        $this->expectException(TypeError::class);
+
+        $configuration->getConfigurationOption('general', null);
+    }
+
+    public function testUtilitiesUseCachedConfiguration(): void
+    {
+        $this->writeOverride('module.ini', "[module]\nurl = https://example.org\n");
+        $configuration = $this->createConfiguration();
+        $hadCache = array_key_exists('iniConfig', $GLOBALS);
+        $originalCache = $GLOBALS['iniConfig'] ?? null;
+        $GLOBALS['iniConfig'] = $configuration;
+
+        try {
+            unlink($this->iniFile);
+            $this->assertSame('Original', \xd_utilities\getConfiguration('general', 'title'));
+            $this->assertSame(
+                ['url' => 'https://example.org'],
+                \xd_utilities\getConfigurationSection('module')
+            );
+            $this->assertSame('https://example.org/', \xd_utilities\getConfigurationUrlBase('module', 'url'));
+            $this->assertSame($configuration, $GLOBALS['iniConfig']);
+
+            \xd_utilities\clearConfigurationCache();
+            $this->assertNull($GLOBALS['iniConfig']);
+        } finally {
+            if ($hadCache) {
+                $GLOBALS['iniConfig'] = $originalCache;
+            } else {
+                unset($GLOBALS['iniConfig']);
+            }
+        }
     }
 
     /**
@@ -540,7 +409,7 @@ class IniConfigurationTest extends TestCase
         $configuration = $this->createConfiguration();
         unlink($this->iniFile);
 
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Could not read settings file: ' . $this->iniFile);
         $this->createConfiguration();
@@ -586,7 +455,7 @@ class IniConfigurationTest extends TestCase
         $configuration = $this->createConfiguration();
         file_put_contents($this->iniFile, "[general]\ntitle = Updated\n");
 
-        $this->assertSame('Original', $this->getMatchingOption($configuration, 'general', 'title'));
-        $this->assertSame('Updated', $this->getMatchingOption($this->createConfiguration(), 'general', 'title'));
+        $this->assertSame('Original', $configuration->getConfigurationOption('general', 'title'));
+        $this->assertSame('Updated', $this->createConfiguration()->getConfigurationOption('general', 'title'));
     }
 }

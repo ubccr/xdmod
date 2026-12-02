@@ -148,9 +148,4 @@ class IniConfiguration
 
         return $this->iniData[$section];
     }
-
-    public function getIniData(): array
-    {
-        return $this->iniData;
-    }
 }
