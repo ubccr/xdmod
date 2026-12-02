@@ -119,7 +119,7 @@ function loadConfiguration()
     global $iniConfig;
 
     if (null === $iniConfig) {
-        $iniConfig = new IniConfiguration(CONFIG_PORTAL_SETTINGS, new NullLogger());
+        $iniConfig = new IniConfiguration(CONFIG_PORTAL_SETTINGS);
     }
 
     // We return iniData to maintain the original behavior of this function.

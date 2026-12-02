@@ -2,6 +2,7 @@
 
 namespace CCR\EventListeners;
 
+use CCR\Configuration\IniConfiguration;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
@@ -9,8 +10,13 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * This event listener is responsible for
  */
 #[AsEventListener(event: ResponseEvent::class, method: 'onResponse', priority: -10)]
-class CORSListener
+final readonly class CORSListener
 {
+
+    public function __construct(
+        private IniConfiguration $portalSettings
+    ) {
+    }
 
     public function onResponse(ResponseEvent $event): void
     {
@@ -20,7 +26,7 @@ class CORSListener
         $origin = $request->headers->get('Origin');
         if ($origin !== null) {
             try {
-                $corsDomains = \xd_utilities\getConfiguration('cors', 'domains');
+                $corsDomains = $this->portalSettings->getConfigurationOption('cors', 'domains');
                 if (!empty($corsDomains)) {
                     $allowedCorsDomains = explode(',', $corsDomains);
                     if (in_array($origin, $allowedCorsDomains)) {

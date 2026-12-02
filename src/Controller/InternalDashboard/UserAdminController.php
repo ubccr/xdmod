@@ -931,8 +931,8 @@ class UserAdminController extends BaseController
      */
     private function generateNewUserEmail(\XDUser $newUser): array
     {
-        $pageTitle = \xd_utilities\getConfiguration('general', 'title');
-        $siteAddress = \xd_utilities\getConfigurationUrlBase('general', 'site_address');
+        $pageTitle = $this->portalSettings->getConfigurationOption('general', 'title');
+        $siteAddress = $this->portalSettings->getConfigurationOption('general', 'site_address');
         $userName = $newUser->getUsername();
         $rid = $newUser->generateRID();
 

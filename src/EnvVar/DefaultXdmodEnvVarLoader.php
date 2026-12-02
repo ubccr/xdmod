@@ -20,18 +20,9 @@ class DefaultXdmodEnvVarLoader implements EnvVarLoaderInterface
 
     public function loadEnvVars(): array
     {
-        try {
-            $debugMode = $this->portalSettings->getConfigurationOption('general', 'debug_mode');
-            $appEnv = $debugMode === null || $debugMode === 'off' ? 'prod' : 'dev';
-        } catch(\Exception $e) {
-            // We set the default to `prod` so that we do not expose any sensitive information.
-            $appEnv = 'prod';
-        }
-
-        // While we can have a default value for the application environment, we cannot rely on a dynamically generated
-        // value for the application secret. If this value is not set, then we must throw an exception.
+        $debugMode = $this->portalSettings->getConfigurationOption('general', 'debug_mode');
+        $appEnv = $debugMode === null || $debugMode === 'off' ? 'prod' : 'dev';
         $appSecret = $this->portalSettings->getConfigurationOption('general', 'application_secret');
-
         return [
             'APP_ENV' => $appEnv,
             'APP_SECRET' => $appSecret

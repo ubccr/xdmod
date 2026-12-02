@@ -43,20 +43,17 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
     private string $authSourceName;
     private \SimpleSAML\Auth\Simple $authSource;
 
-    private ContainerBagInterface $parameters;
-
-    public function __construct(LoggerInterface $logger, HttpUtils $httpUtils, UrlGeneratorInterface $urlGenerator, ContainerBagInterface $parameters, protected IniConfiguration $portalSettings)
+    public function __construct(LoggerInterface $logger, HttpUtils $httpUtils, UrlGeneratorInterface $urlGenerator, protected IniConfiguration $portalSettings)
     {
         $this->logger = $logger;
         $this->httpUtils = $httpUtils;
         $this->urlGenerator = $urlGenerator;
-        $this->parameters = $parameters;
 
         $this->sources = Source::getSources();
         $this->logger->debug('Auth Sources', [$this->sources]);
         if (!empty($this->sources)) {
             try {
-                $authSource = \xd_utilities\getConfiguration('authentication', 'source');
+                $authSource = $this->portalSettings->getConfigurationOption('authentication', 'source');
                 $this->logger->debug('Found Auth Source', [$authSource]);
             } catch (\Exception $e) {
                 $authSource = null;
@@ -77,8 +74,6 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
      *
      * @param Request $request
      * @return bool|null
-     * @throws \Psr\Container\ContainerExceptionInterface
-     * @throws \Psr\Container\NotFoundExceptionInterface
      */
     public function supports(Request $request): ?bool
     {

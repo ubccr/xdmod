@@ -28,7 +28,6 @@ class IniConfiguration
 
     /**
      * @param string $iniFilePath
-     * @param LoggerInterface $logger
      * @throws Exception if unable to read the ini file.
      * @throws Exception if unable to parse the ini file.
      * @throws Exception if unable to read the directory containing partial ini files.
@@ -36,10 +35,9 @@ class IniConfiguration
  */
     public function __construct(
         #[Autowire(value: CONFIG_PORTAL_SETTINGS)]
-        readonly string $iniFilePath,
-        protected readonly LoggerInterface $logger,
+        readonly string $iniFilePath
     ) {
-        $this->iniData = $this->load($iniFilePath);
+        $this->load($iniFilePath);
     }
 
     /**
@@ -53,14 +51,14 @@ class IniConfiguration
      *
      * @param string $iniFilePath The path of the ini file to load.
      *
-     * @return array
+     * @return void
      *
      * @throws Exception if unable to read the ini file.
      * @throws Exception if unable to parse the ini file.
      * @throws Exception if unable to read a partial ini file.
      * @throws Exception if unable to read the directory containing partial ini files.
      */
-    private function load(string $iniFilePath): array
+    private function load(string $iniFilePath): void
     {
         if (!is_readable($iniFilePath)) {
             $msg = "Could not read settings file: " . $this->iniFilePath;
@@ -96,21 +94,21 @@ class IniConfiguration
             }
         }
 
-        return $iniData;
+        $this->iniData = $iniData;
     }
 
     /**
      * Retrieve the provided $option from the provided $section.
      *
      * @param string $section the section that will be used to find and retrieve the specified option.
-     * @param string|null $option the option that will be used to retrieve the specified value.
+     * @param string $option the option that will be used to retrieve the specified value.
      * @return mixed the value of the specified option.
      * @throws Exception if the provided section is empty or null.
      * @throws Exception if the provided section does not exist.
      * @throws Exception if the provided option is empty or null.
      * @throws Exception if the provided option does not exist.
      */
-    public function getConfigurationOption(string $section, ?string $option): mixed
+    public function getConfigurationOption(string $section, string $option): mixed
     {
         $sectionData = $this->getConfigurationSection($section);
 

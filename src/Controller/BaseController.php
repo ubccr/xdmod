@@ -701,25 +701,9 @@ class BaseController extends AbstractController
         }
     }
 
-    /**
-     * @param string $section
-     * @param string $key
-     * @param $default
-     * @return string|null
-     */
-    protected function getConfigValue(string $section, string $key, $default = null): ?string
-    {
-        try {
-            $result = \xd_utilities\getConfiguration($section, $key);
-        } catch (\Exception $e) {
-            $result = $default;
-        }
-        return $result;
-    }
-
     protected function getFeatures()
     {
-        $features = \xd_utilities\getConfigurationSection('features');
+        $features = $this->portalSettings->getConfigurationSection('features');
 
         // Convert array values to boolean
         array_walk($features, function (&$v) {
