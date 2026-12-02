@@ -13,10 +13,20 @@ use Exception;
 use Psr\Log\NullLogger;
 use UnexpectedValueException;
 
+
 /**
- * @var IniConfiguration|null $iniConfig
+ * This file contains miscellaneous utility functions. Among these utility functions are a group of functions designed
+ * to work together and provide access to the data in portal_settings.ini and portal_setings.d/*.ini. These functions
+ * are:
+ * - getConfiguration
+ * - getConfigurationUrlBase
+ * - getConfigurationSection
+ * - loadConfiguration
+ * - clearConfigurationCache
+ *
+ * They all use and or delegate their functionality to a global instance of IniConfiguration `$iniConfig`. This was done
+ * to keep the functional logic in one location and ease future development and cognitive load.
  */
-$iniConfig = null;
 
 /**
  * Parse the configuration file information for the requested section
@@ -36,6 +46,9 @@ $iniConfig = null;
  */
 function getConfiguration($section, $option)
 {
+    /**
+     * @var IniConfiguration|null $iniConfig
+     */
     global $iniConfig;
 
     // Make sure that the configuration is loaded.
@@ -82,6 +95,9 @@ function getConfigurationUrlBase($section, $option)
  */
 function getConfigurationSection($section)
 {
+    /**
+     * @var IniConfiguration|null $iniConfig
+     */
     global $iniConfig;
 
     // Make sure that the configuration is loaded.
@@ -97,6 +113,9 @@ function getConfigurationSection($section)
  */
 function loadConfiguration()
 {
+    /**
+     * @var IniConfiguration|null $iniConfig
+     */
     global $iniConfig;
 
     if (null === $iniConfig) {
