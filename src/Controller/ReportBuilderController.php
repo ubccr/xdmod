@@ -346,7 +346,6 @@ class ReportBuilderController extends BaseController
             $reportDelivery
         );
 
-
         if ($reportManager->isUniqueName($reportName, $reportId) === false) {
             throw new BadRequestHttpException('Another report you have created is already using this name.');
         }
