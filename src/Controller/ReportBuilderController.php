@@ -310,10 +310,25 @@ class ReportBuilderController extends BaseController
                 break;
         }
 
-        $reportName = mb_convert_encoding($this->getStringParam($request, 'report_name', true), ReportGenerator::REPORT_CHAR_ENCODING);
-        $reportTitle = mb_convert_encoding($this->getStringParam($request, 'report_title', true), ReportGenerator::REPORT_CHAR_ENCODING);
-        $reportHeader = mb_convert_encoding($this->getStringParam($request, 'report_header', true), ReportGenerator::REPORT_CHAR_ENCODING);
-        $reportFooter = mb_convert_encoding($this->getStringParam($request, 'report_footer', true), ReportGenerator::REPORT_CHAR_ENCODING);
+        $reportName = mb_convert_encoding($_POST['report_name'], ReportGenerator::REPORT_CHAR_ENCODING, 'UTF-8');
+        $reportTitle = mb_convert_encoding($_POST['report_title'], ReportGenerator::REPORT_CHAR_ENCODING, 'UTF-8');
+        $reportHeader = mb_convert_encoding($_POST['report_header'], ReportGenerator::REPORT_CHAR_ENCODING, 'UTF-8');
+        $reportFooter = mb_convert_encoding($_POST['report_footer'], ReportGenerator::REPORT_CHAR_ENCODING, 'UTF-8');
+
+        $reportFieldLimits = array(
+            'Report name' => array($reportName, CHARLIM_REPORT_NAME),
+            'Report title' => array($reportTitle, CHARLIM_REPORT_TITLE),
+            'Report header' => array($reportHeader, CHARLIM_REPORT_HEADER),
+            'Report footer' => array($reportFooter, CHARLIM_REPORT_FOOTER)
+        );
+
+        foreach ($reportFieldLimits as $fieldLabel => $fieldInfo) {
+            list($fieldValue, $fieldLimit) = $fieldInfo;
+            if (mb_strlen($fieldValue, ReportGenerator::REPORT_CHAR_ENCODING) > $fieldLimit) {
+                throw new BadRequestHttpException("$fieldLabel must be $fieldLimit characters or fewer.");
+            }
+        }
+
         $reportFormat = $this->getStringParam($request, 'report_format', false, null, ReportGenerator::REPORT_FORMATS_REGEX . 'i');
         $chartsPerPage = max(1, $this->getIntParam($request, 'charts_per_page'));
         $reportSchedule = $this->getStringParam($request, 'report_schedule', false, null, ReportGenerator::REPORT_SCHEDULE_REGEX);
@@ -330,6 +345,7 @@ class ReportBuilderController extends BaseController
             $reportSchedule,
             $reportDelivery
         );
+
 
         if ($reportManager->isUniqueName($reportName, $reportId) === false) {
             throw new BadRequestHttpException('Another report you have created is already using this name.');
