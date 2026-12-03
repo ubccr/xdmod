@@ -41,8 +41,7 @@ class Realm extends \CCR\Loggable implements iRealm
     protected $aggregateTableSchema = null;
 
     /**
-     * @var string Prefix for the realm aggregate table. The aggregation period is appended to
-     *   define the table (e.g., "jobfact_by_" with aggregation period "day" creates "jobfact_by_day")
+     * @var string Prefix for the realm aggregate table. The aggregation period is appended to   define the table (e.g., "jobfact_by_" with aggregation period "day" creates "jobfact_by_day")
      */
 
     protected $aggregateTablePrefix = null;
@@ -384,7 +383,8 @@ class Realm extends \CCR\Loggable implements iRealm
                     throw new \Exception($msg);
                 }
                 $factoryClassName = $configObj->class;
-            } elseif (false === strpos($factoryClassName, '\\') && 'static' != $factoryClassName) {
+            } elseif (!str_contains($factoryClassName, '\\')) {
+                // Make sure that if we are just using a short class name, we prepend the namespace.
                 $factoryClassName = sprintf('\\%s\\%s', __NAMESPACE__, $factoryClassName);
             }
 
@@ -393,7 +393,7 @@ class Realm extends \CCR\Loggable implements iRealm
             if ('Realm' == $className) {
                 // The Realm class already has the configuration and does not need it to be passed
                 // to factory().
-                $list[$shortName] = forward_static_call($factoryCallable, $shortName, null, null, $logger);
+                $list[$shortName] = forward_static_call($factoryCallable, $shortName, $logger);
             } else {
 
                 // Entities encapsulated by the realm need their config objects
