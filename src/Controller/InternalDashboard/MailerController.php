@@ -93,8 +93,8 @@ class MailerController extends \CCR\Controller\BaseController
      */
     private function sendPlainMail(Request $request): Response
     {
-        $title = \xd_utilities\getConfiguration('general', 'title');
-        $contactPageRecipient = \xd_utilities\getConfiguration('general', 'contact_page_recipient');
+        $title = $this->portalSettings->getConfigurationOption('general', 'title');
+        $contactPageRecipient = $this->portalSettings->getConfigurationOption('general', 'contact_page_recipient');
 
         $message = $this->getStringParam($request, 'message', true, null, '/.*/', false);
         $subject = $this->getStringParam($request, 'subject', true);
