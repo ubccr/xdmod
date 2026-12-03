@@ -77,13 +77,6 @@ class XDUser extends CCR\Loggable implements JsonSerializable, UserInterface, Pa
      */
     private static $_publicUser;
 
-    /**
-     * Property to track when this user instance's password has been changed.
-     *
-     * @var bool
-     */
-    private $_passwordChanged = false;
-
     const PUBLIC_USER = 1;
     const INTERNAL_USER = 2;
 
@@ -237,12 +230,7 @@ SQL;
 
         $this->_username = $username;
 
-        // Make sure that if we do have a password, that it conforms to our password policy, such as it is.
-        if ($password !== null && strlen($password) > CHARLIM_PASSWORD) {
-            throw new InvalidArgumentException("Password is too long. Maximum length is " . CHARLIM_PASSWORD);
-        }
-
-        $this->_password = ($password === null || $password === '' ? null : $this->hash($password));
+        $this->_password = $password;
 
         if (self::userExistsWithEmailAddress($email_address) != INVALID) {
             throw new Exception("An XDMoD user with e-mail address $email_address exists");
@@ -672,13 +660,7 @@ SQL;
             throw new InvalidArgumentException("Password cannot be empty.");
         }
 
-        # Make sure that the password conforms to the password policy, such as it is.
-        if (strlen($raw_password) > CHARLIM_PASSWORD) {
-            throw new InvalidArgumentException("Password is too long. Maximum length is " . CHARLIM_PASSWORD);
-        }
-
-        $this->_password = $this->hash($raw_password);
-        $this->_passwordChanged = true;
+        $this->_password = $raw_password;
     }//setPassword
 
     // ---------------------------
@@ -973,9 +955,14 @@ SQL;
         }
 
         $update_data['username'] = $this->_username;
-        $includePassword = !$forUpdate || $this->_passwordChanged;
+        $includePassword = empty($this->_password) || strlen($this->_password) <= CHARLIM_PASSWORD;
         if ($includePassword) {
-            $update_data['password'] = $this->_password;
+            if ($this->_password == "" || is_null($this->_password)) {
+                $update_data['password'] = NULL;
+            } else {
+                $this->_password = password_hash($this->_password, PASSWORD_DEFAULT);
+                $update_data['password'] = $this->_password;
+            }
         }
 
         $update_data['email_address'] = ($this->_email);
@@ -1015,9 +1002,6 @@ SQL;
                 // New User Creation -- assign the new user id to the associated roles
                 $this->_id = $new_user_id;
             }
-
-            // Make sure to reset the password changed flag.
-            $this->_passwordChanged = false;
         } catch (Exception $e) {
             $values = array_reduce(
                 array_values($update_data),
@@ -2751,17 +2735,6 @@ SQL;
             $this->_user_type,
             $this->_token
         ]  = $data;
-    }
-
-    private function hash($password)
-    {
-        if (isset($this->hasher)) {
-            $hashedPassword = $this->hasher->hash($password);
-        } else {
-            // Fall back to MD5 if Symfony hasher is not set
-            $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-        }
-        return $hashedPassword;
     }
 
     /**

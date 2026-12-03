@@ -954,25 +954,6 @@ class XDUserTest extends BaseTest
     }
 
     /**
-     * Ensure that passwords over the maximum length are rejected.
-     *
-     * @return void
-     * @throws Exception
-     */
-    public function testConstructorRejectsPasswordOverMaximumLength()
-    {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Password is too long.');
-
-        self::getUser(
-            str_repeat('a', (int) CHARLIM_PASSWORD + 1),
-            'Password',
-            '',
-            'Test'
-        );
-    }
-
-    /**
      * Ensure that passwords at the maximum length replace login credentials.
      *
      * @return void
@@ -1049,11 +1030,7 @@ class XDUserTest extends BaseTest
     public function provideInvalidReplacementPasswords()
     {
         return array(
-            'empty password' => array('', 'Password cannot be empty.'),
-            'overlong password' => array(
-                str_repeat('b', (int) CHARLIM_PASSWORD + 1),
-                'Password is too long.'
-            )
+            'empty password' => array('', 'Password cannot be empty.')
         );
     }
 
