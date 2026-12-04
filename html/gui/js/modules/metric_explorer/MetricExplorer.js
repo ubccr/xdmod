@@ -615,13 +615,14 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
         }
 
         var drillFilter = createDrillFilter();
+        const sortedByOtherText = instance.getSortedByOtherDatasetText(record);
         var sortItems = [];
         for (var i = 0; CCR.xdmod.ui.AddDataPanel.sort_types.length > i; i++) {
             sortItems.push({
                 group: 'sort_types' + randomNum,
                 text: CCR.xdmod.ui.AddDataPanel.sort_types[i][1],
                 value: CCR.xdmod.ui.AddDataPanel.sort_types[i][0],
-                checked: record.get('sort_type') === CCR.xdmod.ui.AddDataPanel.sort_types[i][0],
+                checked: sortedByOtherText === null && record.get('sort_type') === CCR.xdmod.ui.AddDataPanel.sort_types[i][0],
                 xtype: 'menucheckitem',
                 handler: function( /*b*/ ) {
                     XDMoD.TrackEvent('Metric Explorer', 'Clicked on Sort option in data series context menu', Ext.encode({
@@ -1228,8 +1229,10 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
             menu: combineItems
         });
         menu.addItem({
-            text: 'Sort',
+            // In an aggregate chart only one data series' sort is applied.
+            text: sortedByOtherText === null ? 'Sort' : `Sort (${Ext.util.Format.htmlEncode(sortedByOtherText)})`,
             iconCls: 'sort_type',
+            disabled: sortedByOtherText !== null,
             menu: sortItems
         });
         menu.addItem({
@@ -3101,6 +3104,7 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
                         }
 
                         this.timeseries = checkedRadio.inputValue == 2;
+                        this.refreshDatasetsGridView();
                         var cm = this.datasetsGridPanel.getColumnModel();
                         var ind = cm.getIndexById('x_axis');
                         if (ind > -1) {
@@ -3814,6 +3818,21 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
         }; // datasetStoreOnUpdate()
         this.datasetStore.on('update', this.datasetStoreOnUpdate, this);
 
+        // Which data series' sort orders an aggregate chart depends on all of
+        // the data series, so redraw every row when any of them changes.
+        this.refreshDatasetsGridView = function () {
+            if (this.datasetsGridPanel && this.datasetsGridPanel.rendered) {
+                this.datasetsGridPanel.getView().refresh();
+            }
+        };
+        this.datasetStore.on({
+            update: this.refreshDatasetsGridView,
+            add: this.refreshDatasetsGridView,
+            remove: this.refreshDatasetsGridView,
+            scope: this,
+            buffer: 10
+        });
+
         // ---------------------------------------------------------
 
         //load the stuff quickly when the query is loaded
@@ -4135,6 +4154,7 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
         this.lineWidthsCombo = CCR.xdmod.ui.getComboBox(CCR.xdmod.ui.AddDataPanel.line_widths, ['id', 'text'], 'id', 'text', false, 2);
         this.combineTypesCombo = CCR.xdmod.ui.getComboBox(CCR.xdmod.ui.AddDataPanel.combine_types, ['id', 'text'], 'id', 'text', false, 'None');
         this.sortTypesCombo = CCR.xdmod.ui.getComboBox(CCR.xdmod.ui.AddDataPanel.sort_types, ['id', 'text'], 'id', 'text', false, 'None');
+        const sortTypeRenderer = CCR.xdmod.ui.gridComboRenderer(this.sortTypesCombo);
 
         // ---------------------------------------------------------
         this.datasetsGridPanelSMOnSelectionChange = function(sm) {
@@ -4281,7 +4301,19 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
                 {
                     id: 'sort_type',
                     tooltip: 'Sort Type - How the data will be sorted',
-                    renderer: CCR.xdmod.ui.gridComboRenderer(this.sortTypesCombo),
+                    renderer(value, metaData, record) {
+                        // In an aggregate chart only one data series' sort
+                        // is applied, so leave the others blank.
+                        const sortedByOtherText = this.getSortedByOtherDatasetText(record);
+                        if (sortedByOtherText !== null) {
+                            /* eslint-disable no-param-reassign */
+                            metaData.attr += `ext:qtip="${Ext.util.Format.htmlEncode(sortedByOtherText)}"`;
+                            /* eslint-enable no-param-reassign */
+                            return '';
+                        }
+                        return sortTypeRenderer(value);
+                    },
+                    scope: this,
                     width: 130,
                     header: 'Sort',
                     dataIndex: 'sort_type'
@@ -6456,6 +6488,55 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
      * @param {string} action     the reason for the chart change
      *
      */
+    /**
+     * Find the data series whose sort orders an aggregate chart. Every data
+     * series of an aggregate chart shares the x axis, so only one sort can be
+     * applied: the one of the last enabled data series that has a sort. This
+     * matches ComplexDataset::getXAxis().
+     *
+     * @return {Ext.data.Record|null} the data series record, or null if the
+     *     chart is a timeseries chart, has fewer than two enabled data series
+     *     or none of them has a sort.
+     */
+    getAggregateSortDatasetRecord() {
+        if (this.timeseries) {
+            return null;
+        }
+        const enabledRecords = [];
+        this.datasetStore.each((record) => {
+            if (record.get('enabled') !== false) {
+                enabledRecords.push(record);
+            }
+        });
+        if (enabledRecords.length < 2) {
+            return null;
+        }
+        let sortRecord = null;
+        enabledRecords.forEach((record) => {
+            if (record.get('sort_type') !== 'none') {
+                sortRecord = record;
+            }
+        });
+        return sortRecord;
+    },
+
+    /**
+     * Describe the data series whose sort orders an aggregate chart, for a
+     * data series whose own sort is not applied.
+     *
+     * @param {Ext.data.Record} record the data series record.
+     * @return {String|null} the description, or null if the sort of the data
+     *     series is applied.
+     */
+    getSortedByOtherDatasetText(record) {
+        const sortRecord = this.getAggregateSortDatasetRecord();
+        if (sortRecord === null || sortRecord === record) {
+            return null;
+        }
+        const metricName = CCR.xdmod.ui.gridComboRenderer(this.metricsCombo)(sortRecord.get('metric'));
+        return `Sorted by the ${metricName} data series`;
+    },
+
     handleChartModification: function(changeStack, chartData, action) {
 
         switch (action) {
