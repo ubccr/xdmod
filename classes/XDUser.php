@@ -9,17 +9,12 @@ use Models\Services\Organizations;
 use DataWarehouse\Query\Exceptions\AccessDeniedException;
 use xd_security\SessionSingleton;
 
-use Symfony\Component\PasswordHasher\PasswordHasherInterface;
-use Symfony\Component\Security\Core\User\LegacyPasswordAuthenticatedUserInterface;
-use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
-use Symfony\Component\Security\Core\User\UserInterface;
-
 /**
  * XDMoD Portal User
  *
  * @Class XDUser
  */
-class XDUser extends CCR\Loggable implements JsonSerializable, UserInterface, PasswordAuthenticatedUserInterface, LegacyPasswordAuthenticatedUserInterface
+class XDUser extends CCR\Loggable implements JsonSerializable
 {
 
     private $_pdo;                       // PDO Handle (set in __construct)
@@ -172,11 +167,6 @@ SQL;
      * @var boolean
      */
     private $sticky;
-
-    /**
-     * @var PasswordHasherInterface
-     */
-    private $hasher;
     // ---------------------------
 
     /*
@@ -205,11 +195,9 @@ SQL;
         $organization_id = null,
         $person_id = null,
         array $ssoAttrs = array(),
-        $sticky = false,
-        $hasher = null
-    )
-    {
-        $this->hasher = $hasher;
+        $sticky = false
+    ) {
+
         $this->_pdo = DB::factory('database');
 
         $userCheck = $this->_pdo->query("SELECT id FROM Users WHERE username=:username", array(
@@ -635,6 +623,7 @@ SQL;
         // the results will be the same.
         $user->_roles = $user->getAcls(true);
 
+
         return $user;
 
     }//getUserByID
@@ -655,7 +644,7 @@ SQL;
             throw new AccessDeniedException("Permission Denied. Only local accounts may have their passwords modified.");
         }
 
-        $this->_password = $this->hash($raw_password);
+        return $this->_password = $raw_password;
     }//setPassword
 
     // ---------------------------
@@ -878,6 +867,23 @@ SQL;
         return $result;
     }
 
+    /**
+     * Accepts an array and outputs a meaningful string representation of said
+     * array.
+     *
+     * @param array $array the array that is to be converted into a string.
+     *
+     * @return string representation of the array parameter passed in.
+     */
+    public function arrayToString($array = array())
+    {
+        $result = 'Keys [ ';
+        $result .= implode(', ', array_keys($array)) . ']';
+        $result .= 'Values [ ';
+        $result .= implode(', ', array_values($array)) . ']';
+        return $result;
+    }
+
     // ---------------------------
 
     /**
@@ -954,14 +960,11 @@ SQL;
         if ($includePassword) {
             if ($this->_password == "" || is_null($this->_password)) {
                 $update_data['password'] = NULL;
-            } else if (!$forUpdate) {
-                $this->_password = $this->hash($this->_password);
-                $update_data['password'] = $this->_password;
             } else {
+                $this->_password = password_hash($this->_password, PASSWORD_DEFAULT);
                 $update_data['password'] = $this->_password;
             }
         }
-
         $update_data['email_address'] = ($this->_email);
         $update_data['first_name'] = ($this->_firstName);
         $update_data['middle_name'] = ($this->_middleName);
@@ -1004,16 +1007,7 @@ SQL;
                 $this->_id = $new_user_id;
             }
         } catch (Exception $e) {
-            $values = array_reduce(
-                array_values($update_data),
-                function ($carry, $item) {
-                    $carry[] = var_export($item, true);
-                    return $carry;
-                }
-            );
-            $formattedOutput = 'Keys [' . implode(', ', array_keys($update_data)) . ']';
-            $formattedOutput .= 'Values [' . implode(', ', $values) . ']';
-            throw new Exception("Exception occured while inserting / updating. UpdateToken: [{$this->_update_token}] Query: [$query] data: [{$formattedOutput}]", null, $e);
+            throw new Exception("Exception occured while inserting / updating. UpdateToken: [{$this->_update_token}] Query: [$query] data: [{$this->arrayToString($update_data)}]", null, $e);
         }
         /* END: Execute the query */
 
@@ -1213,14 +1207,15 @@ SQL;
 
     // ---------------------------
 
-    /**
+    /*
      *
      * @function getUserType;
      *
      * @return int (maps to one of the TYPE_* class constants at the top of this file)
      *
      */
-    public function getUserType(): int
+
+    public function getUserType()
     {
         return $this->_user_type;
     }
@@ -1792,14 +1787,16 @@ SQL;
 
     public function getRoles($flag = 'informal'): array
     {
-        $roles = array();
+        $roles = [];
 
         if ($flag == 'informal') {
             $roles = array_reduce($this->_acls, function ($carry, Acl $item) {
                 $carry[] = $item->getName();
                 return $carry;
-            }, $roles);
-        } elseif ($flag == 'formal') {
+            }, array());
+        }
+
+        if ($flag == 'formal') {
             $query = <<<SQL
 SELECT
 a.display,
@@ -1814,11 +1811,15 @@ SQL;
                 ':user_id' => $this->_id,
             ));
 
-            foreach ($results as $roleSet) {
-                $roles[$roleSet['display']] = $roleSet['name'];
-            }
-        }
+            $roles = array();
 
+            foreach ($results as $roleSet) {
+
+                $roles[$roleSet['display']] = $roleSet['name'];
+
+            }
+
+        }
         return $roles;
     }//getRoles
 
@@ -2441,8 +2442,7 @@ SQL;
      *
      * @throws Exception if there is a problem executing any of the required post logged in steps.
      */
-    public function postLogin()
-    {
+    public function postLogin() {
         if (!$this->isSticky()) {
             $this->updatePerson();
             $this->synchronizeOrganization();
@@ -2477,7 +2477,7 @@ SQL;
         }
 
         // If these don't match then the user's organization has been updated. Steps need to be taken.
-        if ($actualOrganization != $expectedOrganization) {
+        if ($actualOrganization !== $expectedOrganization) {
             $originalAcls = $this->getAcls(true);
 
             // if the user is currently assigned an acl that interacts with XDMoD's centers ( i.e.
@@ -2544,6 +2544,7 @@ SQL;
                     )
                 );
             }
+
             // Update / save the user with their new organization
             $this->setOrganizationId($expectedOrganization);
             $this->saveUser();
@@ -2570,7 +2571,6 @@ SQL;
             // go ahead and update this user with the new person & that person's organization.
             if ($expectedPersonId != PERSON_ID_UNASSOCIATED && $currentPersonId != $expectedPersonId) {
                 $organizationId = Organizations::getOrganizationIdForPerson($expectedPersonId);
-
                 $this->setPersonID($expectedPersonId);
                 $this->setOrganizationID($organizationId);
 
@@ -2672,83 +2672,6 @@ SQL;
         return $db->query($query, $params);
     } // public function getResources($resourceNames = array())
 
-    public function getPassword(): ?string
-    {
-        return $this->_password;
-    }
-
-
-
-    public function getSalt(): ?string
-    {
-        return null;
-    }
-
-    public function eraseCredentials()
-    {
-        // This function is required for Symfony's UserInterface but we don't actually support erasing a users credentials.
-    }
-
-    public function getUserIdentifier(): string
-    {
-        return $this->_username;
-    }
-
-    public function __serialize(): array
-    {
-        return [
-            $this->_id,
-            $this->_username,
-            $this->_password,
-            $this->_email,
-            $this->_firstName,
-            $this->_middleName,
-            $this->_lastName,
-            $this->_timeCreated,
-            $this->_timeUpdated,
-            $this->_timePasswordUpdated,
-            $this->_roles,
-            $this->_field_of_science,
-            $this->_organizationID,
-            $this->_personID,
-            $this->_user_type,
-            $this->_token
-        ];
-    }
-
-    public function __unserialize(array $data): void
-    {
-        [
-            $this->_id,
-            $this->_username,
-            $this->_password,
-            $this->_email,
-            $this->_firstName,
-            $this->_middleName,
-            $this->_lastName,
-            $this->_timeCreated,
-            $this->_timeUpdated,
-            $this->_timePasswordUpdated,
-            $this->_roles,
-            $this->_field_of_science,
-            $this->_organizationID,
-            $this->_personID,
-            $this->_user_type,
-            $this->_token
-        ]  = $data;
-    }
-
-    private function hash($password)
-    {
-        if (isset($this->hasher)) {
-            $hashedPassword = $this->hasher->hash($password);
-        } else {
-            // Fall back to MD5 if Symfony hasher is not set
-            $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-        }
-        return $hashedPassword;
-    }
-
     /**
      * Get an SSO Attribute for this user. Handles when the sso attributes are in the form:
      * ```
@@ -2768,19 +2691,25 @@ SQL;
      * The latter is the original format of SSO attributes, while the former is the current.
      *
      * @param string $attributeName the name of the SSO attribute to return.
-     * @return mixed|null null is returned if the $attributeName does not exist within this users sso attributes, else
-     *                    the value of the sso attribute identified by $attributeName is returned.
+     * @param mixed $default An optional default value to return if the attribute is not found.
+     * @return mixed The attribute value or its array entry at index 0. Missing or null values return $default.
      */
     private function getSSOAttribute($attributeName, $default = null)
     {
-        $result = null;
-        if (isset($this->ssoAttrs[$attributeName])) {
-            if (!is_array($this->ssoAttrs[$attributeName])) {
-                $result = $this->ssoAttrs[$attributeName];
-            } else {
-                $result = $this->ssoAttrs[$attributeName][0];
-            }
+        $value = $this->ssoAttrs[$attributeName] ?? null;
+        if (is_array($value)) {
+            return $value[0] ?? $default;
         }
-        return isset($result) ? $result : $default;
+        return $value ?? $default;
+    }
+
+    /**
+     * Retrieve the value of this Users password property.
+     *
+     * @return mixed|null
+     */
+    public function getPassword()
+    {
+        return $this->_password;
     }
 }//XDUser
