@@ -1136,6 +1136,13 @@ class GroupBy extends \CCR\Loggable implements iGroupBy
                     );
                 }
             }
+            if ($formula == "{$tableAlias}.{$column}") {
+                // This is a plain table-ref.column-ref reference. Replace the
+                // table alias with the actual table reference and can return now
+                // since no other substitutions are needed
+                return new TableField($this->isAggregationUnit ? $query->getDateTable() : $this->attributeTableObj, $column, $alias);
+            }
+
             // Replace the table alias with the actual table name
             $formula = str_replace(
                 $match[2],
