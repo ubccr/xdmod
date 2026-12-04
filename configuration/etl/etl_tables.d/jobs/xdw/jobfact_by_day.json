@@ -149,6 +149,12 @@
                 "comment": "DIMENSION: Job wait time is bucketing of wait time based on prechosen intervals in the modw.job_wait_times table."
             },
             {
+                "name": "job_eligible_wait_time_bucket_id",
+                "type": "int(4)",
+                "nullable": false,
+                "comment": "DIMENSION: Job wait time, measured from eligible time, is bucketing of eligible wait time based on prechosen intervals in the modw.job_wait_times table. -1 (\"N/A\") if the job's eligible time is not known."
+            },
+            {
                 "name": "node_count",
                 "type": "int(11)",
                 "nullable": false,
@@ -230,6 +236,24 @@
                 "name": "sum_waitduration_squared",
                 "type": "double",
                 "comment": "FACT: (seconds) The sum of the square of the amount of time jobs waited to execute during this day.",
+                "nullable": true
+            },
+            {
+                "name": "eligible_waitduration",
+                "type": "decimal(18,0)",
+                "comment": "FACT: (seconds) The amount of time jobs waited to execute during this day, measured from the time each job became eligible to run. Excludes jobs with no known eligible time.",
+                "nullable": true
+            },
+            {
+                "name": "sum_eligible_waitduration_squared",
+                "type": "double",
+                "comment": "FACT: (seconds) The sum of the square of the amount of time jobs waited to execute during this day, measured from the time each job became eligible to run. Excludes jobs with no known eligible time.",
+                "nullable": true
+            },
+            {
+                "name": "eligible_started_job_count",
+                "type": "int(11)",
+                "comment": "FACT: The number of jobs that started during this day and had a known eligible time.",
                 "nullable": true
             },
             {
@@ -384,54 +408,70 @@
             {
                 "name": "index_account",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "account_id"
                 ]
             },
             {
                 "name": "index_allocation",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "allocation_id"
                 ]
             },
             {
                 "name": "index_fos",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "fos_id"
                 ]
             },
             {
                 "name": "index_job_time_bucket_id",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "job_time_bucket_id"
                 ]
             },
             {
                 "name": "index_job_wait_time_bucket_id",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "job_wait_time_bucket_id"
+                ]
+            },
+            {
+                "name": "index_job_eligible_wait_time_bucket_id",
+                "columns": [
+                    "${AGGREGATION_UNIT}_id",
+                    "job_eligible_wait_time_bucket_id"
                 ]
             },
             {
                 "name": "index_node_count",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "node_count"
                 ]
             },
             {
                 "name": "index_resource_organization",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "resource_organization_id"
                 ]
             },
             {
                 "name": "index_person",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "person_id"
                 ]
             },
             {
                 "name": "index_person_nsf_status_code",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "person_nsfstatuscode_id"
                 ]
             },
@@ -444,48 +484,56 @@
             {
                 "name": "index_person_organization",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "person_organization_id"
                 ]
             },
             {
                 "name": "index_pi_organization",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "piperson_organization_id"
                 ]
             },
             {
                 "name": "index_pi_person",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "principalinvestigator_person_id"
                 ]
             },
             {
                 "name": "index_processor_count",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "processor_count"
                 ]
             },
             {
                 "name": "index_queue",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "queue"
                 ]
             },
             {
                 "name": "index_resource_type",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "resourcetype_id"
                 ]
             },
             {
                 "name": "index_resource",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "record_resource_id"
                 ]
             },
             {
                 "name": "index_system_account",
                 "columns": [
+                    "${AGGREGATION_UNIT}_id",
                     "systemaccount_id"
                 ]
             },
