@@ -46,6 +46,54 @@ describe('XDMoD.ChangeStack', () => {
 
             expect(cs.isMarked()).to.be.true;
         });
+
+        it('initialState', () => {
+            const entry = { test: 1 };
+
+            const cs = new XDMoD.ChangeStack({ initialState: entry });
+
+            // The initial state is not on the stack until a change is added.
+            expect(cs.canUndo()).to.be.false;
+            expect(cs.canRedo()).to.be.false;
+            expect(cs.isMarked()).to.be.false;
+            expect(cs.canRevert()).to.be.false;
+            expect(cs.empty()).to.be.true;
+
+            // Changing the object passed in does not change the initial state.
+            entry.test = 2;
+
+            cs.on('update', spy);
+
+            cs.add({ test: 3 });
+            expect(spy).to.have.been.called.with(cs, { test: 3 }, 'add');
+            expect(cs.empty()).to.be.false;
+            expect(cs.canUndo()).to.be.true;
+
+            cs.undo();
+            expect(spy).to.have.been.called.with(cs, { test: 1 }, 'undo');
+            expect(cs.canUndo()).to.be.false;
+
+            // The initial state is only added once.
+            cs.add({ test: 4 });
+            cs.undo();
+            expect(spy).to.have.been.called.with(cs, { test: 1 }, 'undo');
+            expect(cs.canUndo()).to.be.false;
+        });
+
+        it('initialState with a committed change', () => {
+            const cs = new XDMoD.ChangeStack({ initialState: { test: 1 } });
+            cs.on('update', spy);
+
+            cs.disableAutocommit();
+            cs.add({ test: 2 });
+            expect(cs.empty()).to.be.true;
+            cs.commit();
+            cs.enableAutocommit();
+
+            expect(cs.canUndo()).to.be.true;
+            cs.undo();
+            expect(spy).to.have.been.called.with(cs, { test: 1 }, 'undo');
+        });
     });
 
     describe('Auto commit', () => {

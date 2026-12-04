@@ -16,8 +16,11 @@ XDMoD.ChangeStack = Ext.extend(Ext.util.Observable, {
     /**
      * @function constructor
      *
-     * @param {Mixed} config 
+     * @param {Mixed} config
      *      if a config.baseParams object is provided then it is pushed onto the stack.
+     *      if a config.initialState object is provided then it is kept off the
+     *      stack (so the stack stays empty) until the first change is added, at
+     *      which point it is pushed first so that the first change can be undone.
      *      all other config properties are passed to the parent Ext.util.Observable class
      *      constructor.
      */
@@ -30,6 +33,10 @@ XDMoD.ChangeStack = Ext.extend(Ext.util.Observable, {
             this._stack = [];
         }
         this._stackPointer = this._stack.length - 1;
+
+        // Copy now: callers often pass record data that is later changed in place.
+        this._initialState = config.initialState ? Ext.apply({}, config.initialState) : null;
+        delete config.initialState;
 
         this._markedVersion = null;
         this._savedData = null;
@@ -200,6 +207,11 @@ XDMoD.ChangeStack = Ext.extend(Ext.util.Observable, {
         if(!data) {
             throw new Error('must specify data');
         }
+        if(this._stack.length === 0 && this._initialState !== null) {
+            this._stack.push(this._initialState);
+            this._stackPointer = 0;
+        }
+        this._initialState = null;
         if(this.canRedo()) {
             this._stack = this._stack.slice(0, this._stackPointer+1);
             if(this._markedVersion > this._stackPointer) {
