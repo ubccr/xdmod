@@ -213,7 +213,6 @@ class TimeseriesQuery extends Query implements iQuery
         $extraHavingClause = null
     ) {
         $wheres = $this->getWhereConditions();
-        $groups = $this->getGroups();
 
         $select_tables = $this->getSelectTables();
         $select_fields = $this->getSelectFields();
@@ -225,11 +224,7 @@ class TimeseriesQuery extends Query implements iQuery
             list($select_fields, $outer_fields, $outer_order_by) = $this->getDerivedTableFields();
         }
 
-        $select_group_by = array();
-
-        foreach ($groups as $group) {
-            $select_group_by[] = $group->getQualifiedName(false);
-        }
+        $select_group_by = array_keys($this->getGroups());
 
         $format = <<<SQL
 SELECT

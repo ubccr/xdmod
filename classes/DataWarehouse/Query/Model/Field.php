@@ -74,6 +74,19 @@ class Field
     }
 
     /**
+     * Returns a string identifier for the field intended to be
+     * used in SQL to uniquely identify the field (e.g. in a group by
+     * clause) or in the code to deduplicate multiple instances of the
+     * same field.
+     *
+     * @return string
+     */
+    public function getFieldIdentifier()
+    {
+        return "{$this->_alias}";
+    }
+
+    /**
      * Returns the field definition.
      *
      * @return string
