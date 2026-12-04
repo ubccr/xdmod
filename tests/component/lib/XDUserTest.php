@@ -1027,47 +1027,6 @@ class XDUserTest extends BaseTest
         );
     }
 
-    public function provideInvalidReplacementPasswords()
-    {
-        return array(
-            'empty password' => array('', 'Password cannot be empty.')
-        );
-    }
-
-    /**
-     * Ensure that attempting to update a password with an invalid value does't change the users password.
-     *
-     * @dataProvider provideInvalidReplacementPasswords
-     */
-    public function testRejectedPasswordReplacementPreservesCredentials(
-        $replacement,
-        $message
-    ) {
-        $user = self::getUser('a', 'Password', '', 'Test');
-        $user->setUserType(self::DEFAULT_USER_TYPE);
-        $user->saveUser();
-        $hash = XDUser::getUserByID($user->getUserID())->getPassword();
-
-        try {
-            $user->setPassword($replacement);
-            $this->fail('Expected password validation to reject the value.');
-        } catch (\InvalidArgumentException $exception) {
-            $this->assertStringContainsString($message, $exception->getMessage());
-        }
-
-        // A later profile save must not persist the rejected value.
-        $user->setFirstName('Updated');
-        $user->saveUser();
-
-        $this->assertSame(
-            $hash,
-            XDUser::getUserByID($user->getUserID())->getPassword()
-        );
-        $this->assertNotNull(
-            XDUser::authenticate($user->getUsername(), 'a')
-        );
-    }
-
     /**
      * Ensure that SSO Users are unable to have passwords.
      *

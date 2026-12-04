@@ -1787,13 +1787,13 @@ SQL;
 
     public function getRoles($flag = 'informal'): array
     {
+        $roles = [];
 
         if ($flag == 'informal') {
             $roles = array_reduce($this->_acls, function ($carry, Acl $item) {
                 $carry[] = $item->getName();
                 return $carry;
             }, array());
-            return $roles;
         }
 
         if ($flag == 'formal') {
@@ -1819,9 +1819,8 @@ SQL;
 
         }
 
+    }
         return $roles;
-        }
-
     }//getRoles
 
     // ---------------------------
@@ -2308,7 +2307,7 @@ SQL;
      * which is a value of any type other than a resource.
      * @since 5.4.0
      */
-    public function jsonSerialize()
+    public function jsonSerialize(): mixed
     {
         $ignored = array(
             '_pdo', '_primary_role', '_publicUser', '_timeCreated', '_timeUpdated',
@@ -2702,5 +2701,15 @@ SQL;
             return $value[0] ?? $default;
         }
         return $value ?? $default;
+    }
+
+    /**
+     * Retrieve the value of this Users password property.
+     *
+     * @return mixed|null
+     */
+    public function getPassword()
+    {
+        return $this->_password;
     }
 }//XDUser
