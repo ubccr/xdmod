@@ -279,11 +279,15 @@ class TimeseriesChart extends AggregateChart
                     $yAxisName = $yAxisIndex == 0 ? 'yaxis' : "yaxis{$yIndex}";
                     $xAxisName = substr_replace($yAxisName, 'xaxis', 0, 5);
 
+                    $isLogAxis = $data_description->log_scale || $yAxisType == 'log';
+                    $yAxisRangeMin = $this->getAxisRangeValue($yAxisMin, $isLogAxis);
+                    $yAxisRangeMax = $this->getAxisRangeValue($yAxisMax, $isLogAxis);
+
                     $yAxis = array(
                         'automargin' => true,
                         'autorangeoptions' => array(
-                            'minallowed' => $yAxisMin,
-                            'maxallowed' => $yAxisMax
+                            'minallowed' => $yAxisRangeMin,
+                            'maxallowed' => $yAxisRangeMax
                         ),
                         'layer' => 'below traces',
                         'title' => array(
@@ -305,9 +309,9 @@ class TimeseriesChart extends AggregateChart
                         'tickprefix' => $yAxisIndex > 0 ? ' ' : null,
                         'tickmode' => 'auto',
                         'nticks' => 10,
-                        'type' => ($data_description->log_scale || $yAxisType == 'log') ? 'log' : 'linear',
+                        'type' => $isLogAxis ? 'log' : 'linear',
                         'rangemode' => 'tozero',
-                        'range' => [$yAxisMin, $yAxisMax],
+                        'range' => [$yAxisRangeMin, $yAxisRangeMax],
                         'index' => $yAxisIndex,
                         'separatethousands' => true,
                         'overlaying' => $yAxisIndex == 0 ? null : 'y',
