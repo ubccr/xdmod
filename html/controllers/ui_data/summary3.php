@@ -130,6 +130,11 @@ try {
                         if (isset($summaryCharts[$queryConfig->summary_index])) {
                             $queryConfig->preset = true;
                         }
+                        // The summary_index is derived from the chart name and
+                        // does not always match it (e.g. 'summary_2' -> '2'), so
+                        // send the real name to let the Summary tab open this
+                        // saved chart in the Metric Explorer instead of a copy.
+                        $queryConfig->saved_chart_name = $name;
                         $summaryCharts[$queryConfig->summary_index] = json_encode($queryConfig);
                     }
                 }
