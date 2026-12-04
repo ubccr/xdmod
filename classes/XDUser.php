@@ -1817,9 +1817,9 @@ SQL;
 
                 $roles[$roleSet['display']] = $roleSet['name'];
 
-        }
+            }
 
-    }
+        }
         return $roles;
     }//getRoles
 
