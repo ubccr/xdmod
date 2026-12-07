@@ -207,7 +207,7 @@ XDMoD.ChangeStack = Ext.extend(Ext.util.Observable, {
         if(!data) {
             throw new Error('must specify data');
         }
-        if(this._stack.length === 0 && this._initialState !== null) {
+        if (this._stack.length === 0 && this._initialState !== null) {
             this._stack.push(this._initialState);
             this._stackPointer = 0;
         }
