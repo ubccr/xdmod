@@ -65,7 +65,7 @@ class IniConfigurationLifecycleTest extends TestCase
 
     private function writeConfiguration(string $title, string $module): void
     {
-        file_put_contents($this->directory . '/portal_settings.ini', "[general]\ntitle = \"$title\"\n");
+        file_put_contents($this->directory . '/portal_settings.ini', "[general]\ntitle = \"$title\"\ndebug_mode = \"off\"\nexceptions_logfile = \"exceptions.log\"\n");
         file_put_contents($this->directory . '/portal_settings.d/module.ini', "[module]\nname = \"$module\"\n");
     }
 

@@ -99,8 +99,11 @@ class RawStatisticsConfigurationTest extends \PHPUnit\Framework\TestCase
      * `RawStatisticsConfiguration` singleton caches configuration data.  Using
      * a separate process ensures that the configuration files are read again
      * during the test.
+     * Start from the PHPUnit bootstrap so the child does not replay files
+     * loaded by earlier tests, including temporary Symfony containers.
      *
      * @runInSeparateProcess
+     * @preserveGlobalState disabled
      * @covers ::getBatchExportRealms
      */
     public function testEnabledRealms()
