@@ -596,8 +596,8 @@ Ext.extend(XDMoD.Module.Summary, XDMoD.PortalModule, {
                             // charts that have not been saved yet get a new
                             // 'summary_<index>' chart, which replaces the preset
                             // on this tab once it is saved.
-                            var savedChartName = config.saved_chart_name;
-                            config.summary_index = savedChartName || 'summary_' + config.index;
+                            const savedChartName = config.saved_chart_name;
+                            config.summary_index = savedChartName || `summary_${config.index}`;
 
                             XDMoD.Module.MetricExplorer.setConfig(config, config.summary_index, !savedChartName);
                         } // handler
