@@ -76,6 +76,20 @@
                     "path": "common/hpcdb/fields-of-science.json"
                 }
             }
+        },
+        {
+            "#": "Ensure the unknown organization exists before any data is ingested so that tools such as xdmod-import-csv can create people (hpcdb_people.organization_id defaults to -1 and has a foreign key to hpcdb_organizations).",
+            "name": "unknown_organization",
+            "definition_file": "common/hpcdb/unknown_organization.json",
+            "description": "Add unknown organization",
+            "class": "StructuredFileIngestor",
+            "endpoints": {
+                "source": {
+                    "type": "jsonfile",
+                    "name": "unknown organization",
+                    "path": "common/hpcdb/organizations.json"
+                }
+            }
         }
     ],
     "hpcdb-ingest-common": [
