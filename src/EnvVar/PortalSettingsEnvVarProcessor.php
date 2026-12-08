@@ -14,7 +14,8 @@ readonly class PortalSettingsEnvVarProcessor implements EnvVarProcessorInterface
 {
     public function __construct(
         private IniConfiguration $iniConfiguration
-    ) {}
+    ) {
+    }
 
     /**
      * @inheritDoc
