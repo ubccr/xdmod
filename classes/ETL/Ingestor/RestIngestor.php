@@ -70,22 +70,21 @@ class RestIngestor extends aAction implements iAction
     // Request records page
     protected $page = null;
 
-    // Optional last resort query for sliding window sub query
+    // Request sliding window config
     protected $restRequestSlidingWindow = null;
-    protected $etlSlidingWindowLastResortQuery = null;
-    protected $etlSlidingWindowLastResortQueryResult = null;
 
-    protected $slidingWindowSubRequestResult = null;
-
+    // Sliding window response total and key
     protected $responseTotalKey = null;
     protected $responseTotalResults = null;
 
-    protected $slidingWindowStartDate = null;
-    protected $slidingWindowStartKey = null;
+    // Request sliding window results
+    protected $slidingWindowSubRequestResult = null;
 
-    protected $slidingWindowEndDate = null;
-    protected $slidingWindowEndKey = null;
+    // Request sliding window last resort query (called if 1 days still overflows limit)
+    protected $etlSlidingWindowLastResortQuery = null;
+    protected $etlSlidingWindowLastResortQueryResult = null;
 
+    // Sliding window flags
     protected $shortenWindowQueryActive = null;
     protected $lastResortWindowQueryActive = null;
 
@@ -364,7 +363,7 @@ class RestIngestor extends aAction implements iAction
                 }
 
                 $numRequestsMade++;
-                if ($this->shortenWindowQueryActive) $slidingWindowSubRequestsMade++;
+                if (isset($this->shortenWindowQueryActive) && $this->shortenWindowQueryActive) $slidingWindowSubRequestsMade++;
 
                 if ($this->isZipDownload) {
                     $this->destinationEndpoint->unzipFile();
@@ -410,15 +409,13 @@ class RestIngestor extends aAction implements iAction
                     continue;
                 }  // else ( 0 == count($results) )
 
-                if ($this->allowShortenedSlidingWindow() ) {
+                if (isset($this->restRequestSlidingWindow) && $this->validateSlidingWindow($response) ) {
                     if ( ($this->responseTotalResults > $this->responseLimit) ) {
                         if ($this->lastResortWindowQueryActive) {
                             $this->etlSlidingWindowLastResortQueryResult = null;
                             $this->lastResortWindowQueryActive = false;
                             $this->logger->warning("{$this} Data truncated. Last resort parameters still overflows the response limit.");
-                        } elseif ($this->shortenWindowQueryActive && $this->shortenSlidingWindow()) {
-                            continue;
-                        } elseif ($this->validateSlidingWindow($response)->shortenSlidingWindow()) {
+                        } elseif ($this->shortenSlidingWindow()) {
                             continue;
                         } else {
                             $this->logger->warning("{$this} Unexpected failure during shortening sliding window. Data truncated.");
@@ -443,8 +440,10 @@ class RestIngestor extends aAction implements iAction
 
         } // if ( false !== $this->performPreExecuteTasks() )
 
+        $percentSubRequest = round($slidingWindowSubRequestsMade / $numRequestsMade, 2);
+        $this->logger->notice("{$this} Subqueries through shortening the sliding window made up {$percentSubRequest} of requests.");
         if ($slidingWindowSubRequestsMade >= floor($numRequestsMade / 2.0)) {
-            $this->logger->warning("{$this} Half or more of the REST requests made involved sub-requests in a sliding window. Consider changing the source query.");
+            $this->logger->warning("{$this} ore of the REST requests made involved sub-requests in a sliding window. Consider changing the source query.");
         }
 
         $time_end = microtime(true);
@@ -464,8 +463,8 @@ class RestIngestor extends aAction implements iAction
 
     protected function shortenSlidingWindow() {
         // Make sub requests within source queries dates. Sub requests only alter date ranges.
-        $windowStart = new DateTimeImmutable(getParameter($this->slidingWindowStartKey));
-        $windowEnd = new DateTimeImmutable(getParameter($this->slidingWindowEndKey));
+        $windowStart = new DateTimeImmutable(getParameter($this->restRequestSlidingWindow->start_date_key));
+        $windowEnd = new DateTimeImmutable(getParameter($this->restRequestSlidingWindow->end_date_key));
         $dateRangeDays = $windowStart->diff($windowEnd)->days;
 
         if ($dateRangeDays > 2) {
@@ -483,11 +482,12 @@ class RestIngestor extends aAction implements iAction
                 $this->etlSlidingWindowLastResortQueryResult = $this->utilityHandle->query($sql, array(), true);
 
                 if ( 0 == $this->etlSlidingWindowLastResortQueryResult->rowCount() ) {
-                    $this->logger->warning("{$this} Last resort query return 0 rows, aborting window shortening");
+                    $this->logger->warning("{$this} Last resort query returned 0 rows, aborting window shortening");
                     $this->etlSlidingWindowLastResortQueryResult = null;
                     return false;
                 }
                 $this->lastResortWindowQueryActive = true;
+                $this->slidingWindowSubRequestResult = null;
             }  else {
                 $this->logger->warning("{$this} No last resort query set when shortening sliding window. Aborting window shortening.");
                 return false;
@@ -544,11 +544,11 @@ class RestIngestor extends aAction implements iAction
             $this->slidingWindowSubRequestResult = $this->utilityHandle->query($sql, array(), true);
 
             if ( 0 == $this->slidingWindowSubRequestResult->rowCount() ) {
-                $this->logger->warning("{$this} Smaller Sliding window query return 0 rows, exiting");
+                $this->logger->warning("{$this} Smaller Sliding window query returned 0 rows, exiting");
                 return;
             }
-        } catch ($error) {
-            $this->logger->warning("{$this} Error when quering smaller sliding window.");
+        } catch (Exception $e) {
+            $this->logger->warning("{$this} Error when quering smaller sliding window:" . $e->getMessage());
             return;
         }
     }
@@ -589,58 +589,14 @@ class RestIngestor extends aAction implements iAction
         }
         $this->responseLimit = $this->restRequestSlidingWindow->response_limit;
 
-        // Window start date
-        $dateFormat = 'Y-m-d';
-        $windowStartDateKey = $this->restRequestConfig->sliding_window->start_date_key;
-        $windowStartDateString = null;
-
-        if (!isset($windowStartDateKey)) {
-            $this->logAndThrowException("{$this} Sliding window couldn't find 'start_date_key' in sliding window, given: {$windowStartDateKey}");
+        // Start and end date keys for request
+        if (!isset($this->restRequestSlidingWindow->start_date_key)) {
+            $this->logAndThrowException("{$this} Sliding window couldn't find 'start_date_key' in sliding window.");
         }
 
-        if (isset($this->postFields) ) {
-            $windowStartDateString = $this->postFields[$windowStartDateKey];
-        } else {
-            $windowStartDateString = $this->restParameters[$windowStartDateKey];
+        if (!isset($this->restRequestSlidingWindow->end_date_key)) {
+            $this->logAndThrowException("{$this} Sliding window couldn't find 'end_date_key' in sliding window.");
         }
-
-        $windowStartDate = DateTimeImmutable::createFromFormat($dateFormat, $windowStartDateString);
-        $startDateErrors = DateTimeImmutable::getLastErrors();
-
-        if (false === $windowStartDate ||
-            (false !== $startDateErrors || $startDateErrors['warning_count'] > 0 || $startDateErrors['error_count'] > 0) ||
-            $windowStartDate->format($dateFormat) !== $windowStartDateString)
-        {
-            $this->logAndThrowException("{$this} Sliding window start date, '{$windowStartDateString}', could not be parsed from parameter list. Check source query request parameters.");
-        }
-        $this->slidingWindowStartDate = $windowStartDate->format($dateFormat);
-        $this->slidingWindowStartKey = $windowStartDateKey;
-
-        // Window end date
-        $windowEndDateKey = $this->restRequestConfig->sliding_window->end_date_key;
-        $windowEndDateString = null;
-
-        if (!isset($windowEndDateKey)) {
-            $this->logAndThrowException("{$this} Sliding window couldn't find 'end_date_key' in sliding window, given: {$windowEndDateKey}");
-        }
-
-        if (isset($this->postFields) ) {
-            $windowEndDateString = $this->postFields[$windowEndDateKey];
-        } else {
-            $windowEndDateString = $this->restParameters[$windowEndDateKey];
-        }
-
-        $windowEndDate = DateTimeImmutable::createFromFormat($dateFormat, $windowEndDateString);
-        $endDateErrors = DateTimeImmutable::getLastErrors();
-
-        if (false === $windowEndDate ||
-            (false !== $endDateErrors || $endDateErrors['warning_count'] > 0 || $endDateErrors['error_count'] > 0) ||
-            $windowEndDate->format($dateFormat) !== $windowEndDateString)
-        {
-            $this->logAndThrowException("{$this} Sliding window end date, '{$windowEndDateString}', could not be parsed from parameter list. Check source query request parameters.");
-        }
-        $this->slidingWindowEndDate = $windowEndDate->format($dateFormat);
-        $this->slidingWindowEndKey = $windowEndDateKey;
 
         return $this;
     }
@@ -700,9 +656,9 @@ class RestIngestor extends aAction implements iAction
             $this->logAndThrowException("REST parameter name not provided");
         }
 
-        if (isset($this->postFields) && array($parameter, $this->postFields) {
+        if (isset($this->postFields) && array($parameter, $this->postFields)) {
             return $this->postFields[$parameter];
-        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters) {
+        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters)) {
             return $this->restParameters[$parameter];
         } else {
             $this->logAndThrowException("REST parameter name not found in post or url params. key: '{$parameter}'");
@@ -725,9 +681,9 @@ class RestIngestor extends aAction implements iAction
             $this->logAndThrowException("REST parameter name not provided");
         }
 
-        if (isset($this->postFields) && array($parameter, $this->postFields) {
+        if (isset($this->postFields) && array($parameter, $this->postFields)) {
             $this->postFields[$parameter] = $value;
-        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters) {
+        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters)) {
             $this->restParameters[$parameter] = $value;
         } else {
             $this->logAndThrowException("REST parameter name not found in post or url params. key: '{$parameter}', value: '{$value}'");
