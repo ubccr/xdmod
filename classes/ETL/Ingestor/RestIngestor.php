@@ -70,6 +70,25 @@ class RestIngestor extends aAction implements iAction
     // Request records page
     protected $page = null;
 
+    // Optional last resort query for sliding window sub query
+    protected $restRequestSlidingWindow = null;
+    protected $etlSlidingWindowLastResortQuery = null;
+    protected $etlSlidingWindowLastResortQueryResult = null;
+
+    protected $slidingWindowSubRequestResult = null;
+
+    protected $responseTotalKey = null;
+    protected $responseTotalResults = null;
+
+    protected $slidingWindowStartDate = null;
+    protected $slidingWindowStartKey = null;
+
+    protected $slidingWindowEndDate = null;
+    protected $slidingWindowEndKey = null;
+
+    protected $shortenWindowQueryActive = null;
+    protected $lastResortWindowQueryActive = null;
+
     /* ------------------------------------------------------------------------------------------
      * Set up data endpoints and other options.
      *
@@ -188,6 +207,24 @@ class RestIngestor extends aAction implements iAction
             $this->logAndThrowException("rest_request key not found in definition file");
         }
 
+        if ( null === $this->restRequestSlidingWindow && isset($this->restRequestSlidingWindow->sliding_window) ) {
+            $this->restRequestSlidingWindow = $this->restRequestSlidingWindow->sliding_window;
+            $this->slidingWindowSubRequestCount = 0;
+        }
+
+        if ( null === $this->etlSlidingWindowLastResortQuery && isset($this->restRequestSlidingWindow->last_resort_query) ) {
+            $this->logger->debug("Create ETL sliding window last resort query object");
+            $this->utilityEndpoint->connect();
+            $this->etlSlidingWindowLastResortQuery = new Query(
+                $this->restRequestSlidingWindow->last_resort_query,
+                $this->utilityEndpoint->getSystemQuoteChar(),
+                $this->logger
+            );
+
+            // If supported by the last resort query, set the date ranges here.
+            $this->getEtlOverseerOptions()->applyOverseerRestrictions($this->etlSlidingWindowLastResortQuery, $this->utilityEndpoint, $this);
+        }  // if ( null === $this->etlSlidingWindowLastResortQuery && isset($this->restRequestConfig->sliding_window->last_resort_query) )
+
         if (isset($this->restRequestConfig->post_fields) ) {
             $this->postFieldString = json_encode($this->restRequestConfig->post_fields);
             if (false === $this->postFieldString) {
@@ -287,12 +324,13 @@ class RestIngestor extends aAction implements iAction
             $this->setRestParameters();
 
             // Zip files need file setup beforehand to stream data from CURL
+            $xdmodVersion = defined('OPEN_XDMOD_VERSION') ? OPEN_XDMOD_VERSION : xd_utilities\getConfiguration('general', 'version');
             if ($this->isZipDownload) {
                 $this->destinationEndpoint->prepareTmpFile();
                 curl_setopt_array($this->sourceHandle, [
                     CURLOPT_FOLLOWLOCATION => true,
                     CURLOPT_COOKIEFILE     => '',
-                    CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; XDMoD/11.0)',
+                    CURLOPT_USERAGENT      => "Mozilla/5.0 (compatible; XDMoD/{$xdmodVersion})",
                     CURLOPT_FAILONERROR    => true,
                     CURLOPT_CONNECTTIMEOUT => 30,
                     CURLOPT_TIMEOUT        => 0,
@@ -311,7 +349,8 @@ class RestIngestor extends aAction implements iAction
                 return 0;
             }
 
-            $numRequestsMade = 1;
+            $slidingWindowSubRequestsMade = 0;
+            $numRequestsMade = 0;
             $logCount = 10000;
 
             while ( false !== ( $retval = curl_exec($this->sourceHandle) ) ) {
@@ -325,8 +364,7 @@ class RestIngestor extends aAction implements iAction
                 }
 
                 $numRequestsMade++;
-
-                $response = json_decode($retval);
+                if ($this->shortenWindowQueryActive) $slidingWindowSubRequestsMade++;
 
                 if ($this->isZipDownload) {
                     $this->destinationEndpoint->unzipFile();
@@ -337,6 +375,8 @@ class RestIngestor extends aAction implements iAction
                     }
                     continue;
                 }
+
+                $response = json_decode($retval);
 
                 if ( null === $response || ! is_object($response) ) {
                     $this->logAndThrowException("{$this} Response is not an object: $retval");
@@ -370,16 +410,28 @@ class RestIngestor extends aAction implements iAction
                     continue;
                 }  // else ( 0 == count($results) )
 
+                if ($this->allowShortenedSlidingWindow() ) {
+                    if ( ($this->responseTotalResults > $this->responseLimit) ) {
+                        if ($this->lastResortWindowQueryActive) {
+                            $this->etlSlidingWindowLastResortQueryResult = null;
+                            $this->lastResortWindowQueryActive = false;
+                            $this->logger->warning("{$this} Data truncated. Last resort parameters still overflows the response limit.");
+                        } elseif ($this->shortenWindowQueryActive && $this->shortenSlidingWindow()) {
+                            continue;
+                        } elseif ($this->validateSlidingWindow($response)->shortenSlidingWindow()) {
+                            continue;
+                        } else {
+                            $this->logger->warning("{$this} Unexpected failure during shortening sliding window. Data truncated.");
+                        }
+                    }
+                }
+
                 $this->destinationEndpoint->writeDataToJSON($results);
 
                 // Set up the next url using the "next" key or the source query values
                 $moveOffset = isset($this->limit) && ( count(get_object_vars($results)) > $this->limit );
                 if ( false === $this->setNextUrl($response, $nextKey, $moveOffset) ) {
                     break;
-                }
-
-                if ( null !== $this->sourceEndpoint->getSleepMicroseconds() ) {
-                    usleep($this->sourceEndpoint->getSleepMicroseconds());
                 }
             }  // while ( false !== ( $retval = curl_exec($this->sourceHandle) ) )
 
@@ -390,6 +442,10 @@ class RestIngestor extends aAction implements iAction
             $this->performPostExecuteTasks($numRequestsMade);
 
         } // if ( false !== $this->performPreExecuteTasks() )
+
+        if ($slidingWindowSubRequestsMade >= floor($numRequestsMade / 2.0)) {
+            $this->logger->warning("{$this} Half or more of the REST requests made involved sub-requests in a sliding window. Consider changing the source query.");
+        }
 
         $time_end = microtime(true);
         $time = $time_end - $time_start;
@@ -405,6 +461,189 @@ class RestIngestor extends aAction implements iAction
             ]
         );
     }  // _execute()
+
+    protected function shortenSlidingWindow() {
+        // Make sub requests within source queries dates. Sub requests only alter date ranges.
+        $windowStart = new DateTimeImmutable(getParameter($this->slidingWindowStartKey));
+        $windowEnd = new DateTimeImmutable(getParameter($this->slidingWindowEndKey));
+        $dateRangeDays = $windowStart->diff($windowEnd)->days;
+
+        if ($dateRangeDays > 2) {
+            $this->populateSubRequestDates($windowStart, $windowEnd, $dateRangeDays);
+        } else {
+            // Last resort query if single days return past the response limit
+            if ( null !== $this->etlSlidingWindowLastResortQuery ) {
+
+                $sql = $this->variableStore->substitute(
+                    $this->etlSlidingWindowLastResortQuery->getSql(),
+                    "Undefined macros found in last resort SQL"
+                );
+
+                $this->logger->debug("REST last resort query:\n$sql");
+                $this->etlSlidingWindowLastResortQueryResult = $this->utilityHandle->query($sql, array(), true);
+
+                if ( 0 == $this->etlSlidingWindowLastResortQueryResult->rowCount() ) {
+                    $this->logger->warning("{$this} Last resort query return 0 rows, aborting window shortening");
+                    $this->etlSlidingWindowLastResortQueryResult = null;
+                    return false;
+                }
+                $this->lastResortWindowQueryActive = true;
+            }  else {
+                $this->logger->warning("{$this} No last resort query set when shortening sliding window. Aborting window shortening.");
+                return false;
+            }
+        }
+
+        if ( false === $this->setNextUrl(new \Stdclass(), null, false) ) {
+            $this->logger->warning("{$this} Error when setting next URL in sub-request for sliding window. Aborting sub-requests for the date range {$windowOriginalStart} to {$windowOriginalEnd}.");
+            $this->slidingWindowSubRequestResult = null;
+            $this->etlSlidingWindowLastResortQueryResult = null;
+            $this->lastResortWindowQueryActive = false;
+            $this->shortenWindowQueryActive = false;
+            return false;
+        }
+
+        $this->shortenWindowQueryActive = true;
+        return true;
+    }
+
+    protected function populateSubRequestDates($start, $end, $dateRange)
+    {
+        $size = 1;
+        $unit = 'DAY';
+        if ($dateRange > 31) {
+            $size = 1;
+            $unit = 'MONTH';
+        } else if ($dateRange > 14) {
+            $size = 14;
+            $unit = 'DAY';
+        } else if ($dateRange > 7) {
+            $size = 7;
+            $unit = 'DAY';
+        }
+
+        // n = number of steps from the start date (0, 1, 2, ...).
+        // Every period start is counted from the original start date, so months
+        // never drift, and MariaDB clamps month math (Jan 31 + 1 MONTH = Feb 28).
+        try {
+            $sql = "
+                SELECT x.period_start,
+                       LEAST(x.next_start - INTERVAL 1 DAY, x.end_date) AS period_end
+                FROM (
+                    SELECT p.start_date + INTERVAL (DATEDIFF(d.day_start, p.start_date) * {$size}) {$unit}       AS period_start,
+                           p.start_date + INTERVAL ((DATEDIFF(d.day_start, p.start_date) + 1) * {$size}) {$unit} AS next_start,
+                           p.end_date
+                    FROM (SELECT CAST(? AS DATE) AS start_date, CAST(? AS DATE) AS end_date) as p
+                    JOIN modw.days as d ON d.day_start BETWEEN p.start_date AND p.end_date
+                ) as x
+                WHERE x.period_start <= x.end_date
+                ORDER BY x.period_start
+            ";
+
+            $this->logger->debug("REST smaller sliding window query:\n$sql");
+            $this->slidingWindowSubRequestResult = $this->utilityHandle->query($sql, array(), true);
+
+            if ( 0 == $this->slidingWindowSubRequestResult->rowCount() ) {
+                $this->logger->warning("{$this} Smaller Sliding window query return 0 rows, exiting");
+                return;
+            }
+        } catch ($error) {
+            $this->logger->warning("{$this} Error when quering smaller sliding window.");
+            return;
+        }
+    }
+
+    /* ------------------------------------------------------------------------------------------
+     * Validate the sliding window fields provided in action defs.
+     *
+     * @return void
+     *
+     * @throw Exception If a parameter was not formatted correctly
+     * ------------------------------------------------------------------------------------------
+     */
+
+    protected function validateSlidingWindow($response)
+    {
+        // Response Total Key
+        if (!isset($this->restRequestSlidingWindow->response_total_key)) {
+            $this->logAndThrowException("{$this} The field 'response_total_key' must be set when defining 'request_sliding_window'.");
+        }
+        $responseTotalKey = $this->restRequestSlidingWindow->response_total_key;
+
+        // Response Total Results
+        $resonseTotalResults = null;
+        if (!isset($response->$responseTotalKey)) {
+            $this->logAndThrowException("{$this} Response total not found during sliding window when using key: '{$responseTotalKey}'.");
+        } else {
+            $resonseTotalResults = $response->$responseTotalKey;
+        }
+
+        if (!isset($resonseTotalResults)) {
+            $this->logAndThrowException("{$this} Response total key found but contained no value when using key: '{$responseTotalKey}'.");
+        }
+        $this->responseTotalResults = $responseTotalResults;
+
+        // Response Limit
+        if (!isset($this->restRequestSlidingWindow->response_limit) || !is_numeric($this->restRequestSlidingWindow->response_limit)) {
+            $this->logAndThrowException("{$this} The integer value for 'response_limit' must be set when defining 'request_sliding_window'.");
+        }
+        $this->responseLimit = $this->restRequestSlidingWindow->response_limit;
+
+        // Window start date
+        $dateFormat = 'Y-m-d';
+        $windowStartDateKey = $this->restRequestConfig->sliding_window->start_date_key;
+        $windowStartDateString = null;
+
+        if (!isset($windowStartDateKey)) {
+            $this->logAndThrowException("{$this} Sliding window couldn't find 'start_date_key' in sliding window, given: {$windowStartDateKey}");
+        }
+
+        if (isset($this->postFields) ) {
+            $windowStartDateString = $this->postFields[$windowStartDateKey];
+        } else {
+            $windowStartDateString = $this->restParameters[$windowStartDateKey];
+        }
+
+        $windowStartDate = DateTimeImmutable::createFromFormat($dateFormat, $windowStartDateString);
+        $startDateErrors = DateTimeImmutable::getLastErrors();
+
+        if (false === $windowStartDate ||
+            (false !== $startDateErrors || $startDateErrors['warning_count'] > 0 || $startDateErrors['error_count'] > 0) ||
+            $windowStartDate->format($dateFormat) !== $windowStartDateString)
+        {
+            $this->logAndThrowException("{$this} Sliding window start date, '{$windowStartDateString}', could not be parsed from parameter list. Check source query request parameters.");
+        }
+        $this->slidingWindowStartDate = $windowStartDate->format($dateFormat);
+        $this->slidingWindowStartKey = $windowStartDateKey;
+
+        // Window end date
+        $windowEndDateKey = $this->restRequestConfig->sliding_window->end_date_key;
+        $windowEndDateString = null;
+
+        if (!isset($windowEndDateKey)) {
+            $this->logAndThrowException("{$this} Sliding window couldn't find 'end_date_key' in sliding window, given: {$windowEndDateKey}");
+        }
+
+        if (isset($this->postFields) ) {
+            $windowEndDateString = $this->postFields[$windowEndDateKey];
+        } else {
+            $windowEndDateString = $this->restParameters[$windowEndDateKey];
+        }
+
+        $windowEndDate = DateTimeImmutable::createFromFormat($dateFormat, $windowEndDateString);
+        $endDateErrors = DateTimeImmutable::getLastErrors();
+
+        if (false === $windowEndDate ||
+            (false !== $endDateErrors || $endDateErrors['warning_count'] > 0 || $endDateErrors['error_count'] > 0) ||
+            $windowEndDate->format($dateFormat) !== $windowEndDateString)
+        {
+            $this->logAndThrowException("{$this} Sliding window end date, '{$windowEndDateString}', could not be parsed from parameter list. Check source query request parameters.");
+        }
+        $this->slidingWindowEndDate = $windowEndDate->format($dateFormat);
+        $this->slidingWindowEndKey = $windowEndDateKey;
+
+        return $this;
+    }
 
     /* ------------------------------------------------------------------------------------------
      * The REST ingestor supports request parameters specified in the definition file. Process these
@@ -447,6 +686,30 @@ class RestIngestor extends aAction implements iAction
     }  // processParameters()
 
     /* ------------------------------------------------------------------------------------------
+     * Gt an individual rest parameter.
+     *
+     * @param $parameter The parameter name
+     *
+     * @return mixed Value for the given parameter
+     * ------------------------------------------------------------------------------------------
+     */
+
+    protected function getParameter($parameter)
+    {
+        if ( null === $parameter || empty($parameter) ) {
+            $this->logAndThrowException("REST parameter name not provided");
+        }
+
+        if (isset($this->postFields) && array($parameter, $this->postFields) {
+            return $this->postFields[$parameter];
+        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters) {
+            return $this->restParameters[$parameter];
+        } else {
+            $this->logAndThrowException("REST parameter name not found in post or url params. key: '{$parameter}'");
+        }
+    }  // getParameter()
+
+    /* ------------------------------------------------------------------------------------------
      * Set an individual rest parameter.
      *
      * @param $parameter The parameter name
@@ -462,10 +725,12 @@ class RestIngestor extends aAction implements iAction
             $this->logAndThrowException("REST parameter name not provided");
         }
 
-        if (isset($this->postFields) ) {
+        if (isset($this->postFields) && array($parameter, $this->postFields) {
             $this->postFields[$parameter] = $value;
-        } else {
+        } elseif (isset($this->restParameters) && array($parameter, $this->restParameters) {
             $this->restParameters[$parameter] = $value;
+        } else {
+            $this->logAndThrowException("REST parameter name not found in post or url params. key: '{$parameter}', value: '{$value}'");
         }
         return $this;
 
@@ -541,6 +806,45 @@ class RestIngestor extends aAction implements iAction
 
     }  // setRestParameters()
 
+    protected function resetOffsetOrPage()
+    {
+        if (isset($this->limit)) {
+            if (isset($this->offset)) {
+                $this->offset = 0;
+                $this->setParameter('offset', $this->offset);
+            } else {
+                $this->page = 0;
+                $this->setParameter('page', $this->offset);
+            }
+        }
+    }
+
+    protected function fetchQueryResults($queryResults) {
+        $this->resetOffsetOrPage();
+        $row = false;
+
+        while ( false !== ($row = $this->$queryResults->fetch(PDO::FETCH_ASSOC)) ) {
+
+            foreach( $row as $k => $v ) {
+                $this->setParameter($k, $v);
+            }
+
+            // Need to be able to skip this not end the run.
+
+            if ( false !== $this->setRestParameters() ) {
+                // Zip files need file setup beforehand to stream data from CURL
+                if ($this->isZipDownload) {
+                    $this->destinationEndpoint->prepareTmpFile();
+                    curl_setopt($this->sourceHandle, CURLOPT_FILE, $this->destinationEndpoint->getHandle());
+                }
+                break;
+            }
+        }
+        if ( false === $row ) {
+            return false;
+        }
+    }
+
     /* ------------------------------------------------------------------------------------------
      * Set up the url for the next record.
      *
@@ -574,48 +878,30 @@ class RestIngestor extends aAction implements iAction
                 $this->logger->debug("New request record page: {$this->page}");
             }
             $this->setRestParameters();
+        } elseif (null !== $this->slidingWindowSubRequestResult ) {
+            if(!$this->fetchQueryResults('slidingWindowSubRequestResult')) {
+                $this->slidingWindowSubRequestResult = null;
+                $this->shortenWindowQueryActive = false;
+            }
+        } elseif ( null !== $this->etlSlidingWindowLastResortQuery && null !== $this->etlSlidingWindowLastResortQueryResult ) {
+            if (!$this->fetchQueryResults('etlSlidingWindowLastResortQueryResult')) {
+                $this->etlSlidingWindowLastResortQueryResult = null;
+                $this->shortenWindowQueryActive = false;
+                $this->lastResortWindowQueryActive = false;
+            }
         } elseif ( null !== $this->etlSourceQuery && null !== $this->etlSourceQueryResult ) {
-
-            if (isset($this->limit)) {
-                if (isset($this->offset)) {
-                    $this->offset = 0;
-                    $this->setParameter('offset', $this->offset);
-                } else {
-                    $this->page = 0;
-                    $this->setParameter('page', $this->offset);
-                }
-            }
-            // Continue pulling from the source query until we reach the end or we pass parameter verification
-
-            $row = false;
-
-            while ( false !== ($row = $this->etlSourceQueryResult->fetch(PDO::FETCH_ASSOC)) ) {
-
-                foreach( $row as $k => $v ) {
-                    $this->setParameter($k, $v);
-                }
-
-                // Need to be able to skip this not end the run.
-
-                if ( false !== $this->setRestParameters() ) {
-                    // Zip files need file setup beforehand to stream data from CURL
-                    if ($this->isZipDownload) {
-                        $this->destinationEndpoint->prepareTmpFile();
-                        curl_setopt($this->sourceHandle, CURLOPT_FILE, $this->destinationEndpoint->getHandle());
-                    }
-                    break;
-                }
-            }
-            if ( false === $row ) {
-                return false;
-            }
-
+            if (!$this->fetchQueryResults('etlSourceQueryResult')) return false;
         } elseif ( null !== $nextKey ) {
             if ( ! isset($response->$nextKey) || null === $response->$nextKey ) {
                 $this->logger->warning("Next property '$nextKey' not present or has null value in response, finished.");
                 return false;
             } else {
                 $this->currentUrl = $response->$nextKey;
+                // Zip files need file setup beforehand to stream data from CURL
+                if ($this->isZipDownload) {
+                    $this->destinationEndpoint->prepareTmpFile();
+                    curl_setopt($this->sourceHandle, CURLOPT_FILE, $this->destinationEndpoint->getHandle());
+                }
                 curl_setopt($this->sourceHandle, CURLOPT_URL, $response->$nextKey);
             }
         } else {
@@ -630,6 +916,5 @@ class RestIngestor extends aAction implements iAction
         $this->logger->debug("REST url: {$this->currentUrl}");
 
         return true;
-
     }  // setNextUrl()
 }  // class RestIngestor
