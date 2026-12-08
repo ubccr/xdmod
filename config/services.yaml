@@ -1,8 +1,8 @@
-imports:
-    # This imports the contents of our portal_settings.[ini,d] into Symfony Parameters.
-    - { resource: 'portal_settings.php'}
 parameters:
     log_dir: !php/const LOG_DIR
+    xdmod.log_level: '%env(xdmod_log_level:portal_settings:general_debug_mode)%'
+    xdmod.file_log_level: '%env(portal_settings:logger_default_level_file)%'
+    xdmod.console_log_level: '%env(portal_settings:logger_default_level_console)%'
 services:
     _defaults:
         autowire: true
@@ -43,7 +43,4 @@ services:
             - '@http_kernel'
             - error_controller
             - '@error_renderer'
-    CCR\EnvVar\DefaultXdmodEnvVarLoader:
-        tags:
-            - container.env_var_loader
     Symfony\Component\Dotenv\Command\DotenvDumpCommand: null

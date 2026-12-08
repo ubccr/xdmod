@@ -2,26 +2,30 @@
 
 namespace CCR\EnvVar;
 
+use CCR\Configuration\IniConfiguration;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\EnvVarLoaderInterface;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 
+/**
+ * This class is responsible for populating required Symfony environment variables with values from
+ * portal_settings.[ini|d]. If either of these values are not set, then we default to a `prod` environment and a
+ */
 class DefaultXdmodEnvVarLoader implements EnvVarLoaderInterface
 {
     public function __construct(
-        protected ContainerBagInterface $parameters,
+        protected IniConfiguration $portalSettings,
         protected LoggerInterface $logger
     ) {
     }
 
     public function loadEnvVars(): array
     {
-        $appSecret = $this->parameters->get('xdmod.portal_settings.general.application_secret');
-        $debugMode = $this->parameters->get('xdmod.portal_settings.general.debug_mode');
+        $debugMode = $this->portalSettings->getConfigurationOption('general', 'debug_mode');
         $appEnv = $debugMode === null || $debugMode === 'off' ? 'prod' : 'dev';
+        $appSecret = $this->portalSettings->getConfigurationOption('general', 'application_secret');
         return [
             'APP_ENV' => $appEnv,
-            'APP_SECRET' => $appSecret ?? hash('sha512', (string) time())
+            'APP_SECRET' => $appSecret
         ];
     }
 }

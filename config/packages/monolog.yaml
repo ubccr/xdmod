@@ -1,58 +1,52 @@
 monolog:
     channels:
-        - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
+        - deprecation
+    handlers:
+        main:
+            type: stream
+            path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+            level: '%xdmod.log_level%'
+            channels: ['!event', '!deprecation']
+        console:
+            type: console
+            channels: ['!event', '!doctrine', '!console']
+        # This is the default setup for prod, we only want deprecation notices when debug_mode = on
+        deprecation:
+            type: stream
+            path: php://stderr
+            formatter: monolog.formatter.json
+            level: '%xdmod.log_level%'
+            channels: [ deprecation ]
 
 when@dev:
     monolog:
         handlers:
-            main:
-                type: stream
-                path: "%log_dir%/exceptions.log"
-                level: debug
-                channels: ["!event"]
             console:
-                type: console
-                process_psr_3_messages: false
-                channels: ["!event", "!doctrine", "!console"]
-
+                level: info
+            deprecation:
+                # We always want deprecation notices in dev
+                path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+                level: info
 when@test:
     monolog:
         handlers:
-            main:
-                type: fingers_crossed
-                action_level: error
-                handler: nested
-                excluded_http_codes: [404, 405]
-                channels: ["!event"]
-            nested:
-                type: stream
-                path: "%log_dir%/exceptions.log"
-                level: debug
+            console:
+                level: info
+            deprecation:
+                level: info
 
 when@prod:
     monolog:
         handlers:
             main:
-                type: fingers_crossed
-                action_level: error
-                handler: nested
-                excluded_http_codes: [404, 405]
-                buffer_size: 50 # How many messages should be saved? Prevent memory leaks
-            nested:
-                type: stream
                 path: php://stderr
-                level: debug
                 formatter: monolog.formatter.json
             file:
                 type: stream
-                path: '%log_dir%/exceptions.log'
-                level: warning
+                path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+                level: '%xdmod.log_level%'
                 channels: ['!event']
             console:
-                type: console
+                # This prevents the the replacement of `{variable}` from the context in the final log message.
+                # Prevents things like Log4Shell.
                 process_psr_3_messages: false
-                channels: ["!event", "!doctrine"]
-            deprecation:
-                type: stream
-                channels: [deprecation]
-                path: php://stderr
