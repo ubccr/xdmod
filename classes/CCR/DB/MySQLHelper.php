@@ -402,14 +402,46 @@ class MySQLHelper
         );
     }
 
+    private static function createUser(
+        $host,
+        $port,
+        $username,
+        $password,
+        $dbUsername,
+        $dbPassword
+    ) {
+
+        $db_user = '';
+        try {
+            // Run the command as the dbUser and return the user/hostname combination to be
+            // used to identify the user - this will fail if the account doesn't exist
+            $stmt = "SELECT CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1)))";
+            $result = MySQLHelper::staticExecuteStatement($host, $port, $dbUsername, $dbPassword, '', $stmt);
+            $db_user = $result[0];
+        }
+        catch (Exception $e) {
+            // Db user does not exist - create it using the admin user with the same hostname as
+            // the connection used to create it
+            $stmt = "SELECT QUOTE(SUBSTRING_INDEX(USER(), '@', -1))";
+            $result = MySQLHelper::staticExecuteStatement($host, $port, $username, $password, '', $stmt);
+            $hostname = $result[0];
+
+            $stmt = "CREATE USER '" . addslashes($dbUsername) . "'@$hostname IDENTIFIED BY '" . addslashes($dbPassword) . "'";
+            MySQLHelper::staticExecuteStatement($host, $port, $username, $password, '', $stmt);
+
+            $db_user = "'$dbUsername'@$hostname";
+        }
+        return $db_user;
+    }
+
     /**
-     * Grant all privileges to a MySQL user.
+     * Create the xdmod database user account (if needed) and grant the various privileges that are
+     * needed.
      *
      * @param string $host MySQL server host name.
      * @param int $port MySQL server port number.
      * @param string $username MySQL username.
      * @param string $password MySQL password.
-     * @param string $localHost Host that the user will connect from.
      * @param string $dbUsername User granting privileges to.
      * @param string $dbPassword User password.
      */
@@ -418,10 +450,12 @@ class MySQLHelper
         $port,
         $username,
         $password,
-        $localHost,
         $dbUsername,
         $dbPassword
     ) {
+
+        $userIdentifier = static::createUser($host, $port, $username, $password, $dbUsername, $dbPassword);
+
         /**
          *  The privileges are listed out instead of ALL so that the user
          *  created cannot administrate users or database tasks.
@@ -432,8 +466,8 @@ class MySQLHelper
             . " CREATE ROUTINE, ALTER ROUTINE, EVENT, RELOAD, FILE,"
             . " CREATE TABLESPACE, PROCESS, REFERENCES,"
             . " LOCK TABLES"
-            . " ON *.* TO '$dbUsername'@'$localHost'"
-            . " IDENTIFIED BY '$dbPassword';FLUSH PRIVILEGES;";
+            . " ON *.* TO $userIdentifier;"
+            . " FLUSH PRIVILEGES;";
 
         static::staticExecuteStatement(
             $host,
@@ -453,7 +487,6 @@ class MySQLHelper
      * @param string $username MySQL username.
      * @param string $password MySQL password.
      * @param string $dbName Database name.
-     * @param string $localHost Host that the user will connect from.
      * @param string $dbUsername User granting privileges to.
      * @param string $dbPassword User password.
      */
@@ -463,12 +496,12 @@ class MySQLHelper
         $username,
         $password,
         $dbName,
-        $localHost,
         $dbUsername,
         $dbPassword
     ) {
-        $stmt = "GRANT ALL ON $dbName.* TO '$dbUsername'@'$localHost'"
-            . " IDENTIFIED BY '$dbPassword'";
+        $userIdentifier = static::createUser($host, $port, $username, $password, $dbUsername, $dbPassword);
+
+        $stmt = "GRANT ALL ON $dbName.* TO $userIdentifier";
 
         static::staticExecuteStatement(
             $host,
