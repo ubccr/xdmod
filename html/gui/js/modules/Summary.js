@@ -590,9 +590,16 @@ Ext.extend(XDMoD.Module.Summary, XDMoD.PortalModule, {
                             config.font_size = 3;
                             config.title = panel.title;
                             config.featured = true;
-                            config.summary_index = (config.preset ? 'summary_' : '') + config.index;
 
-                            XDMoD.Module.MetricExplorer.setConfig(config, config.summary_index, Boolean(config.preset));
+                            // Charts the user has saved are opened by their
+                            // saved name so edits update that chart. Role preset
+                            // charts that have not been saved yet get a new
+                            // 'summary_<index>' chart, which replaces the preset
+                            // on this tab once it is saved.
+                            const savedChartName = config.saved_chart_name;
+                            config.summary_index = savedChartName || `summary_${config.index}`;
+
+                            XDMoD.Module.MetricExplorer.setConfig(config, config.summary_index, !savedChartName);
                         } // handler
 
                     },
