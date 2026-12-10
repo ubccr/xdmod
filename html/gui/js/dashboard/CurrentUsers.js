@@ -1,4 +1,4 @@
-/* global document, window, DateUtilities */
+/* global DateUtilities */
 Ext.ns('XDMoD');
 
 XDMoD.CurrentUsers = Ext.extend(Ext.Panel, {
@@ -403,10 +403,9 @@ XDMoD.CurrentUsers = Ext.extend(Ext.Panel, {
                         id: 'btn_pseudo_login',
                         text: 'Log In As Selected User',
                         handler: function () {
-                            var uid = existingUserGrid.getSelectionModel().getSelected().data.id;
                             var username = existingUserGrid.getSelectionModel().getSelected().data.username;
-                            console.log('Logging in as User Id: ' + uid);
-                            window.open('/?_switch_user=' + username);
+                            const params = new URLSearchParams({ _switch_user: username });
+                            window.location.href = '/?' + params.toString();
                         }
                     },
 
