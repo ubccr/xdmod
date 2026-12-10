@@ -2,20 +2,17 @@
 
 namespace CCR\Helper;
 
+use CCR\Configuration\ApplicationSecretValidator;
 use CCR\Helper\Exception\NonZeroStatusCodeException;
 use CCR\Kernel;
+use CCR\Runtime\PortalEnvironmentDefaults;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Exception\ExceptionInterface;
 use Symfony\Component\Console\Input\ArgvInput;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Input\Input;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\Output;
 use Symfony\Component\Dotenv\Dotenv;
-use Symfony\Component\Dotenv\Exception\FormatException;
-use Symfony\Component\Dotenv\Exception\PathException;
 
 /**
  * The purpose of this class is to serve as a bridge to allow our existing code in `classes` to execute Symfony Commands
@@ -35,11 +32,13 @@ readonly class SymfonyCommandHelper
      * Execute the provided Symfony $command.
      *
      * @param string|array $command the Symfony command to run.
+     * @param string|null $env Override the default kernel environment for this command.
+     * @param bool|null $debug Override the default kernel debug flag for this command.
      * @throws \LogicException if the command is empty.
      * @throws \Exception if an error is encountered while running the specified command.
      * @throws \RuntimeException if a non-zero exit code is returned by the Symfony Command.
      */
-    public function executeCommand(string|array $command, string $env = 'prod', bool $debug = false): string
+    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): string
     {
         $this->logger?->debug('Executing Symfony String Command', ['command' => var_export($command, true)]);
 
@@ -47,39 +46,71 @@ readonly class SymfonyCommandHelper
             throw new \LogicException('Command must not be empty.');
         }
 
-        // Boot up the environment for Symfony to use when executing the provided command.
-        $envPath = BASE_DIR . '/.env';
-        (new Dotenv())->bootEnv($envPath);
+        $input = is_array($command) ? new ArgvInput($command) : new StringInput($command);
+        $server = $_SERVER;
+        $environment = $_ENV;
+        $processEnvironment = ['APP_ENV' => getenv('APP_ENV'), 'APP_DEBUG' => getenv('APP_DEBUG')];
 
+        try {
+            $application = new Application($this->createKernel($input, $env, $debug));
+            $application->setAutoExit(false);
+            $output = new BufferedOutput();
+            $statusCode = $application->run($input, $output);
+            $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
 
-        // Setup our Kernel / Application
-        $kernel = new Kernel($env, $debug);
-        $application = new Application($kernel);
+            $commandOutput = $output->fetch();
+            if ($statusCode !== 0) {
+                throw new NonZeroStatusCodeException($commandOutput, 'Error Running Symfony Command');
+            }
 
-        // we set this so that it doesn't `exit` whatever php script is calling this function.
-        $application->setAutoExit(false);
-
-        // Determine what type of Input to use based on the type of $command.
-        if (is_array($command)) {
-            $input = new ArgvInput($command);
-        } else {
-            $input = new StringInput($command);
+            return $commandOutput;
+        } finally {
+            $_SERVER = $server;
+            $_ENV = $environment;
+            foreach ($processEnvironment as $name => $value) {
+                if (getenv($name) !== $value) {
+                    putenv($value === false ? $name : "$name=$value");
+                }
+            }
         }
-        $output = new BufferedOutput();
+    }
 
-        // Attempt to execute the Symfony command.
-        $statusCode = $application->run($input, $output);
-
-        $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
-
-        // Make sure to snag the output now just in case the application returned a non-zero statusCode so we can
-        // include it with the exception.
-        $commandOutput = $output->fetch();
-        if ($statusCode !== 0) {
-            throw new NonZeroStatusCodeException($commandOutput, "Error Running Symfony Command");
+    /**
+     * Creates the kernel for an in-process console command using the same
+     * portal defaults and Dotenv loading rules as bin/console.
+     *
+     * The command's flags take precedence over the helper arguments. The helper
+     * applies the shared portal default and loads Dotenv before it validates
+     * APP_SECRET and passes the final values to the kernel.
+     * executeCommand() restores the caller's environment after the command.
+     */
+    private function createKernel(InputInterface $input, ?string $env, ?bool $debug): Kernel
+    {
+        // Apply --env or -e from this command before choosing the portal default.
+        $env = $input->getParameterOption(['--env', '-e'], $env, true);
+        if ($env !== null) {
+            $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = (string) $env;
+            putenv('APP_ENV=' . $env);
         }
 
-        return $commandOutput;
+        // Apply --no-debug first. With no debug override, Symfony derives the flag from the selected environment.
+        if ($input->hasParameterOption('--no-debug', true)) {
+            $debug = false;
+        }
+        if ($debug !== null) {
+            $_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = $debug ? '1' : '0';
+            putenv('APP_DEBUG=' . $_SERVER['APP_DEBUG']);
+        }
+
+        // Seed APP_ENV before Dotenv loads environment-specific files and resolves APP_DEBUG.
+        (new PortalEnvironmentDefaults())->apply();
+        (new Dotenv())->bootEnv(BASE_DIR . '/.env');
+
+        // Validate after Dotenv has loaded so file-based APP_SECRET values are also rejected.
+        ApplicationSecretValidator::rejectEnvironmentOverride();
+
+        // The resolved environment and debug flag determine which configuration the new kernel loads.
+        return new Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
     }
 
     /**
