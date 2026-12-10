@@ -12,12 +12,11 @@ use Symfony\Component\DependencyInjection\EnvVarProcessorInterface;
  * An eample usage can be found below:
  * ```yaml
  * parameters:
- *     app.log_level: '%env(xdmod_log_level:portal_settings:general_debug_mode)%'
+ *     app.log_level: '%env(xdmod_log_level:portal_settings:general.debug_mode)%'
  *```
  *
- * In this example we load the `debug_mode` option from the `general` section of the portal_settings.ini file and if it
- * is set to `on` or `1` we return `debug` otherwise we return `warning`. These values correspond to the different
- * default Monolog log levels to be used by XDMoD depending on whether or not debug mode is enabled.
+ * This example reads `general.debug_mode` from portal_settings.ini. PHP's boolean filter determines
+ * whether to return the Monolog level `debug` or `warning`.
  */
 class LogLevelEnvVarProcessor implements EnvVarProcessorInterface
 {
@@ -29,7 +28,7 @@ class LogLevelEnvVarProcessor implements EnvVarProcessorInterface
         $debugMode = $getEnv($name);
 
         // The INI parser returns '1' for an unquoted on.
-        return in_array($debugMode, ['on', '1'], true) ? 'debug' : 'warning';
+        return filter_var($debugMode, FILTER_VALIDATE_BOOLEAN) ? 'debug' : 'warning';
     }
 
     public static function getProvidedTypes(): array

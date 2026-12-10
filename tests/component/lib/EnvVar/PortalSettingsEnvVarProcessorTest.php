@@ -31,8 +31,8 @@ use Symfony\Component\Filesystem\Filesystem;
  * the configured logger. Teardown shuts down the kernel and removes the directory
  * so each test starts with its own fixtures and cache.
  *
- * The real compiled container exercises processor registration and setting resolution
- * together, including override precedence and malformed names. The Monolog tests
+ * The real compiled container exercises processor registration and dotted selector
+ * resolution together, including override precedence and malformed names. The Monolog tests
  * check severity thresholds and console verbosity, and inspect the log file to
  * verify which records were written. Tests that edit or remove INI settings between
  * simulated requests boot a fresh kernel against the same cache and verify that it
@@ -49,6 +49,7 @@ class PortalSettingsEnvVarProcessorTest extends TestCase
      */
     protected function setUp(): void
     {
+        // Seed the base settings and the log filename used by the application's file handlers.
         $this->directory = sys_get_temp_dir() . '/xdmod-portal-env-' . bin2hex(random_bytes(8));
         $filesystem = new Filesystem();
         $filesystem->dumpFile($this->directory . '/portal_settings.ini', <<<'INI'
@@ -80,6 +81,7 @@ INI
     protected function tearDown(): void
     {
         try {
+            // Release the kernel and its handlers before removing the files they use.
             if (isset($this->kernel)) {
                 $this->kernel->shutdown();
             }
@@ -116,6 +118,7 @@ INI
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('title');
 
+        // Fetch the dedicated consumer to trigger resolution of its invalid selector.
         $this->kernel->getContainer()->get('test.malformed_portal_setting');
     }
 
@@ -257,14 +260,20 @@ INI
     }
 
     /**
-     * Verify that dev writes deprecations at info while general logging keeps the warning threshold.
+     * Verifies that the dev deprecation handler records info-level notices when
+     * the effective portal setting puts the application logger at warning.
+     *
+     * Both channels write to the same fixture file in dev. Checking the record
+     * count also catches duplicate deprecation output through the main handler.
      */
     public function testDevLogsInfoDeprecationsWhenDebugModeIsOff(): void
     {
+        // Force the warning threshold for general logging and load the dev handler configuration.
         (new Filesystem())->dumpFile($this->directory . '/portal_settings.d/module.ini', "[general]\ndebug_mode = off\n");
         $this->kernel = new PortalSettingsEnvVarProcessorKernel($this->directory, 'dev');
         $this->kernel->boot();
 
+        // Write records on both channels so their thresholds can be compared in the same file.
         $container = $this->kernel->getContainer();
         $deprecationLogger = $container->get('test.deprecation_logger');
         $deprecationLogger->debug('Deprecation debug record');
@@ -275,6 +284,7 @@ INI
         $logger->info('Application info record');
         $logger->warning('Application warning record');
 
+        // Verify the two cutoffs and count the warning to catch duplicate deprecation output.
         $logFile = $this->kernel->getLogDir() . '/exceptions.log';
         $this->assertFileExists($logFile);
         $contents = file_get_contents($logFile);
@@ -286,15 +296,19 @@ INI
     }
 
     /**
-     * Verify that both production streams apply the configured threshold to deprecations.
+     * Verifies that the production file and stderr streams write an info-level
+     * deprecation only when the effective portal debug setting enables it.
+     * An application warning confirms that each stream is active in both cases.
      *
      * @dataProvider productionDeprecationModes
      */
     public function testProdDeprecationsFollowDebugMode(string $mode, bool $writesDeprecation): void
     {
+        // Use the partial INI to select the threshold before the production kernel boots.
         (new Filesystem())->dumpFile($this->directory . '/portal_settings.d/module.ini', "[general]\ndebug_mode = $mode\n");
         $this->kernel->boot();
 
+        // Write one notice at info and one application warning as a control.
         $container = $this->kernel->getContainer();
         $container->get('test.deprecation_logger')->info('Production deprecation notice');
         $container->get('test.logger')->warning('Production application warning');
@@ -309,6 +323,9 @@ INI
         }
     }
 
+    /**
+     * Supplies the portal settings that allow or filter info-level deprecations in production.
+     */
     public static function productionDeprecationModes(): iterable
     {
         yield 'debug mode on' => ['on', true];
@@ -381,7 +398,11 @@ INI
 }
 
 /**
- * Boot XDMoD's real services with test-local paths and expose services used in assertions.
+ * Boots XDMoD's real container with fixture-specific INI, cache, and log paths.
+ *
+ * Tests inspect the configured handlers and compiled service arguments
+ * through public aliases. Instances that share a fixture directory also
+ * share a cache so the tests can model successive requests.
  */
 class PortalSettingsEnvVarProcessorKernel extends Kernel
 {
@@ -407,6 +428,15 @@ class PortalSettingsEnvVarProcessorKernel extends Kernel
     }
 
     /**
+     * Keeps a compiled class unique to one fixture and stable across its kernel boots.
+     */
+    protected function getContainerClass(): string
+    {
+        // PHP retains dumped classes after their fixture directories are removed.
+        return parent::getContainerClass() . '_' . hash('sha256', $this->fixtureDirectory);
+    }
+
+    /**
      * Override Symfony's log path so the tests can inspect and clean up their own output.
      */
     public function getLogDir(): string
@@ -420,8 +450,11 @@ class PortalSettingsEnvVarProcessorKernel extends Kernel
      */
     protected function build(ContainerBuilder $container): void
     {
+        // Mark only actual builds so tests can detect whether a later boot reused the cache.
         $this->containerWasBuilt = true;
         parent::build($container);
+
+        // Apply fixture paths and expose test consumers while compiling the application services.
         $container->addCompilerPass(
             new class($this->fixtureDirectory) implements CompilerPassInterface {
                 /**
@@ -466,10 +499,10 @@ class PortalSettingsEnvVarProcessorKernel extends Kernel
                     // Keep env expressions in public test consumers so assertions exercise compiled service arguments.
                     $container->register('test.portal_settings', ArrayObject::class)
                         ->setArguments([[
-                            'title' => '%env(portal_settings:general_title)%',
-                            'debug_mode' => '%env(portal_settings:general_debug_mode)%',
-                            'module' => '%env(portal_settings:module_name)%',
-                            'items' => '%env(portal_settings:module_items)%',
+                            'title' => '%env(portal_settings:general.title)%',
+                            'debug_mode' => '%env(portal_settings:general.debug_mode)%',
+                            'module' => '%env(portal_settings:module.name)%',
+                            'items' => '%env(portal_settings:module.items)%',
                         ]])
                         ->setPublic(true);
                     // Isolate the malformed expression so it is resolved only when this consumer is requested.

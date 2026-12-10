@@ -148,6 +148,18 @@ class IniConfigurationLifecycleKernel extends Kernel
     }
 
     /**
+     * This function ensures that each test has its own unique container class by appending a hash of the tests fixture
+     * directory to the class name, thus preventing potential class / stale file reuse between tests.
+     *
+     * @return string
+     */
+    protected function getContainerClass(): string
+    {
+        // PHP retains dumped classes after their fixture directories are removed.
+        return parent::getContainerClass() . '_' . hash('sha256', $this->fixtureDirectory);
+    }
+
+    /**
      * Required to satisfy the Kernel interface.
      * @return string
      */

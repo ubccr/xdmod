@@ -4,7 +4,7 @@ monolog:
     handlers:
         main:
             type: stream
-            path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+            path: '%log_dir%/%env(portal_settings:general.exceptions_logfile)%'
             level: '%xdmod.log_level%'
             channels: ['!event', '!deprecation']
         console:
@@ -25,7 +25,7 @@ when@dev:
                 level: info
             deprecation:
                 # We always want deprecation notices in dev
-                path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+                path: '%log_dir%/%env(portal_settings:general.exceptions_logfile)%'
                 level: info
 when@test:
     monolog:
@@ -43,7 +43,7 @@ when@prod:
                 formatter: monolog.formatter.json
             file:
                 type: stream
-                path: '%log_dir%/%env(portal_settings:general_exceptions_logfile)%'
+                path: '%log_dir%/%env(portal_settings:general.exceptions_logfile)%'
                 level: '%xdmod.log_level%'
                 channels: ['!event']
             console:
