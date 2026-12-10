@@ -1,0 +1,33 @@
+--- a/services	2026-12-10 17:40:38.667107237 +0000
++++ b/services	2026-12-10 18:23:32.070411010 +0000
+@@ -1,8 +1,6 @@
+ #!/bin/bash
+
+ function start_services() {
+-    /usr/bin/mysqld_safe --basedir=/usr &
+-    /usr/libexec/mariadb-wait-ready $!
+     httpd -k start
+     /usr/sbin/postfix start
+     php-fpm
+@@ -10,7 +8,6 @@
+
+ function stop_services() {
+     httpd -k stop
+-    mysqladmin shutdown
+     /usr/sbin/postfix stop
+     pkill php-fpm
+ }
+@@ -30,13 +27,6 @@
+         $0 start
+         while sleep 1; do
+
+-            mysqladmin status >/dev/null 2>&1
+-            shouldDie=0
+-            if [ $? -ne 0 ]; then
+-                echo "mySQL not running"
+-                shouldDie=1
+-            fi
+-
+             /usr/sbin/postfix status >/dev/null 2>&1
+             if [ $? -ne 0 ]; then
+                 echo "Postfix not running"

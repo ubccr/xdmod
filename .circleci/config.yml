@@ -26,6 +26,10 @@ jobs:
       - checkout
       - setup_remote_docker
       - run:
+          name: Build images
+          command: |
+            pushd ~/project/tests/playwright/Docker && docker compose build --build-arg XDMOD_TEST_MODE=<< parameters.install-type >>
+      - run:
           name: Docker Compose corresponding OS file
           command: docker compose -f ~/project/tests/playwright/Docker/docker-compose.yml up -d
       - run:
