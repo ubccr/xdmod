@@ -65,7 +65,7 @@ class IniConfigurationLifecycleTest extends TestCase
 
     private function writeConfiguration(string $title, string $module): void
     {
-        file_put_contents($this->directory . '/portal_settings.ini', "[general]\ntitle = \"$title\"\ndebug_mode = \"off\"\nexceptions_logfile = \"exceptions.log\"\n");
+        file_put_contents($this->directory . '/portal_settings.ini', "[general]\ntitle = \"$title\"\ndebug_mode = \"off\"\nexceptions_logfile = \"exceptions.log\"\napplication_secret = \"$title fixture secret\"\n");
         file_put_contents($this->directory . '/portal_settings.d/module.ini', "[module]\nname = \"$module\"\n");
     }
 
@@ -104,6 +104,7 @@ class IniConfigurationLifecycleTest extends TestCase
         $original = $this->configurationFrom('test.ini_consumer.first');
         $this->assertSame('Original', $original->getConfigurationOption('general', 'title'));
         $this->assertSame('Original partial', $original->getConfigurationOption('module', 'name'));
+        $this->assertSame('Original fixture secret', $this->kernel->getContainer()->getParameter('kernel.secret'));
 
         $this->kernel->shutdown();
         $this->writeConfiguration('Updated', 'Updated partial');
@@ -113,6 +114,7 @@ class IniConfigurationLifecycleTest extends TestCase
         $this->assertNotSame($original, $updated);
         $this->assertSame('Updated', $updated->getConfigurationOption('general', 'title'));
         $this->assertSame('Updated partial', $updated->getConfigurationOption('module', 'name'));
+        $this->assertSame('Updated fixture secret', $this->kernel->getContainer()->getParameter('kernel.secret'));
         $this->assertSame('Original', $original->getConfigurationOption('general', 'title'));
     }
 }
