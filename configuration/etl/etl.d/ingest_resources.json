@@ -137,6 +137,7 @@
         "description": "",
         "definition_file": "common/staging/resource-type-realms.json",
         "class": "StructuredFileIngestor",
+        "truncate_destination": true,
         "endpoints": {
             "source": {
                 "type": "configurationfile",
@@ -191,6 +192,7 @@
         "class": "DatabaseIngestor",
         "name": "IngestResourcefactRealmRelations",
         "definition_file": "common/hpcdb/resource-type-realms.json",
+        "truncate_destination": true,
         "description": "Ingest resource information into resourcefact table. Modeled after hpcdb-xdw-ingest-common.resource",
         "endpoints": {
             "source": {
