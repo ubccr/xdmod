@@ -80,8 +80,21 @@
                 "name": "resourcetype",
                 "alias": "rt",
                 "schema": "${SOURCE_SCHEMA}",
-                "#": "Exclude non compute resources (Storage, User Support, etc) from the resources specifications aggregation.",
-                "on": "rf.resourcetype_id = rt.id AND rt.abbrev IN ('UNK', 'HPC', 'HTC', 'DIC', 'Grid', 'Cloud', 'Vis', 'VM')"
+                "on": "rf.resourcetype_id = rt.id"
+            },
+            {
+                "name": "resource_type_realms",
+                "alias": "rtr",
+                "schema": "moddb",
+                "#": "Only aggregate resource types associated with the ResourceSpecifications realm in resource_types.json. This excludes non compute resources (Storage, User Support, etc).",
+                "on": "rtr.resource_type_id = rt.id"
+            },
+            {
+                "name": "realms",
+                "alias": "re",
+                "schema": "moddb",
+                "#": "Compare on name, not display: display differs between acl-config and ingest-resources. The collation is case-insensitive.",
+                "on": "re.realm_id = rtr.realm_id AND re.name = 'resourcespecifications'"
             },
             {
                 "name": "organization",
