@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 class ConsoleSecretTest extends TestCase
 {
     /**
-     * Verifies that both console entry points reject an environment-provided
+     * Verifies that the xdmod-admin --console entry point rejects an environment-provided
      * secret before running the Symfony command. The plain .env cases use an
      * isolated project with no dotenv dump and no APP_SECRET in the process environment.
      *
