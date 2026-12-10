@@ -60,7 +60,7 @@ class UsernameUserProvider implements UserProviderInterface, PasswordUpgraderInt
         $this->logger->debug("Loading User By Username: $username");
         try {
             $xdUser = XDUser::getUserByUserName($username);
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             $this->logger->error('No XDUser found.');
             throw new UserNotFoundException("Unable to find User identified by $username");
         }
