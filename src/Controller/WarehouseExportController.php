@@ -65,6 +65,7 @@ class WarehouseExportController extends BaseController
      * @return Response
      * @throws Exception if user is not authorized to access this route.
      */
+    #[MustBeLoggedIn]
     #[Route('/realms', methods: ['GET'])]
     public function getRealms(Request $request): Response
     {
