@@ -7,6 +7,7 @@ use Models\Acl;
 use Models\Services\Acls;
 use Models\Services\Organizations;
 use DataWarehouse\Query\Exceptions\AccessDeniedException;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * XDMoD Portal User
