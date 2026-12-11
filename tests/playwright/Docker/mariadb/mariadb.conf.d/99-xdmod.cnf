@@ -1,4 +1,2 @@
 [mariadb]
 sql_mode=STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY
-host-cache-size=0
-disable-skip-name-resolve=1
