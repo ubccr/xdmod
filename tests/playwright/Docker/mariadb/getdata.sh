@@ -14,9 +14,9 @@ DUMPFILES="mod_hpcdb-dump-3306.sql.gz \
            modw_cloud-dump-3306.sql.gz \
            modw_filters-dump-3306.sql.gz \
            zz_create_users.sql"
-    
+
 # Download the SQL dump files based on the test environment
-if [ "$XDMOD_TEST_MODE" = "fresh_install" ];
+if [[ "$XDMOD_TEST_MODE" = "fresh_install" ]];
 then
     # a fresh install starts with an empty database
     # the data directory should be empty on a fresh checkout or new CI build, but
@@ -30,6 +30,6 @@ else # upgrade
     for file in $DUMPFILES
     do
         echo "Downloading $file"
-        curl --no-progress-meter --location --output-dir $DATA_DIR -O $DATA_URL/$file
+        curl --no-progress-meter --location --proto-redir=https --output-dir $DATA_DIR -O $DATA_URL/$file
     done
 fi
