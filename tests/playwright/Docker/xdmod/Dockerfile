@@ -12,5 +12,3 @@ patch -p1 < /tmp/services.patch
 sed -i s'/host = "localhost"/host = "mariadb"/g' /etc/xdmod/portal_settings.ini
 echo -e "[client]\nhost=mariadb" > .my.cnf
 EOF
-
-USER xdmod
