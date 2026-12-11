@@ -30,6 +30,6 @@ else # upgrade
     for file in $DUMPFILES
     do
         echo "Downloading $file"
-        curl --no-progress-meter --location --proto-redir=https --output-dir $DATA_DIR -O $DATA_URL/$file
+        curl --no-progress-meter --location --proto-redir =https --output-dir $DATA_DIR -O $DATA_URL/$file
     done
 fi
