@@ -402,41 +402,38 @@ class MySQLHelper
         );
     }
 
-    private static function createUser(
+    /**
+     * Detect the hostname of the XDMoD instance as seen by the database.
+     *
+     * @param string $host MySQL server host name.
+     * @param int $port MySQL server port number.
+     * @param string $username MySQL username.
+     * @param string $password MySQL password.
+     * @return string $hostname the hostname as reported by the database
+     *                          quoted and ready to use in an SQL statement.
+     */
+    private static function detectHostname(
         $host,
         $port,
         $username,
-        $password,
-        $dbUsername,
-        $dbPassword
+        $password
     ) {
+        $stmt = "SELECT QUOTE(SUBSTRING_INDEX(USER(), '@', -1))";
 
-        $db_user = '';
-        try {
-            // Run the command as the dbUser and return the user/hostname combination to be
-            // used to identify the user - this will fail if the account doesn't exist
-            $stmt = "SELECT CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1)))";
-            $result = MySQLHelper::staticExecuteStatement($host, $port, $dbUsername, $dbPassword, '', $stmt);
-            $db_user = $result[0];
-        }
-        catch (Exception $e) {
-            // Db user does not exist - create it using the admin user with the same hostname as
-            // the connection used to create it
-            $stmt = "SELECT QUOTE(SUBSTRING_INDEX(USER(), '@', -1))";
-            $result = MySQLHelper::staticExecuteStatement($host, $port, $username, $password, '', $stmt);
-            $hostname = $result[0];
+        $result = static::staticExecuteStatement(
+            $host,
+            $port,
+            $username,
+            $password,
+            '',
+            $stmt
+        );
 
-            $stmt = "CREATE USER '" . addslashes($dbUsername) . "'@$hostname IDENTIFIED BY '" . addslashes($dbPassword) . "'";
-            MySQLHelper::staticExecuteStatement($host, $port, $username, $password, '', $stmt);
-
-            $db_user = "'$dbUsername'@$hostname";
-        }
-        return $db_user;
+        return $result[0];
     }
 
     /**
-     * Create the xdmod database user account (if needed) and grant the various privileges that are
-     * needed.
+     * Grant all privileges to a MySQL user.
      *
      * @param string $host MySQL server host name.
      * @param int $port MySQL server port number.
@@ -453,8 +450,7 @@ class MySQLHelper
         $dbUsername,
         $dbPassword
     ) {
-
-        $userIdentifier = static::createUser($host, $port, $username, $password, $dbUsername, $dbPassword);
+        $quotedHostname = static::detectHostname($host, $port, $username, $password);
 
         /**
          *  The privileges are listed out instead of ALL so that the user
@@ -466,8 +462,8 @@ class MySQLHelper
             . " CREATE ROUTINE, ALTER ROUTINE, EVENT, RELOAD, FILE,"
             . " CREATE TABLESPACE, PROCESS, REFERENCES,"
             . " LOCK TABLES"
-            . " ON *.* TO $userIdentifier;"
-            . " FLUSH PRIVILEGES;";
+            . " ON *.* TO '$dbUsername'@$quotedHostname"
+            . " IDENTIFIED BY '$dbPassword';FLUSH PRIVILEGES;";
 
         static::staticExecuteStatement(
             $host,
@@ -499,9 +495,10 @@ class MySQLHelper
         $dbUsername,
         $dbPassword
     ) {
-        $userIdentifier = static::createUser($host, $port, $username, $password, $dbUsername, $dbPassword);
+        $quotedHostname = static::detectHostname($host, $port, $username, $password);
 
-        $stmt = "GRANT ALL ON $dbName.* TO $userIdentifier";
+        $stmt = "GRANT ALL ON $dbName.* TO '$dbUsername'@$quotedHostname"
+            . " IDENTIFIED BY '$dbPassword'";
 
         static::staticExecuteStatement(
             $host,
