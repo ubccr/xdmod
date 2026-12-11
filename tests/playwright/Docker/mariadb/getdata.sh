@@ -29,6 +29,7 @@ else # upgrade
 
     for file in $DUMPFILES
     do
-        curl --location --output-dir $DATA_DIR -O $DATA_URL/$file
+        echo "Downloading $file"
+        curl --no-progress-meter --location --output-dir $DATA_DIR -O $DATA_URL/$file
     done
 fi
