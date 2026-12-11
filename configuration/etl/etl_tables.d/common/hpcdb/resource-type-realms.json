@@ -34,7 +34,8 @@
                 "columns": [
                     "resource_type_id",
                     "realm_id"
-                ]
+                ],
+                "is_unique": true
             }
         ]
     }

@@ -94,6 +94,26 @@
         "definition_file": "jobs/xdw/resource-type.json",
         "description": "resource type records"
     }, {
+        "#": "Must run after resource-type. The resource specifications aggregation uses these records to select which resource types to include.",
+        "name": "resource-type-realms",
+        "definition_file": "common/hpcdb/resource-type-realms.json",
+        "description": "resource type to realm association records",
+        "truncate_destination": true,
+        "endpoints": {
+            "source": {
+                "type": "mysql",
+                "name": "Shredder/Staging Database",
+                "config": "database",
+                "schema": "mod_shredder"
+            },
+            "destination": {
+                "type": "mysql",
+                "name": "MODDB",
+                "config": "database",
+                "schema": "moddb"
+            }
+        }
+    }, {
         "name": "resource-allocation-type",
         "definition_file": "jobs/xdw/resource-allocation-type.json",
         "description": "resource allocation type records"
