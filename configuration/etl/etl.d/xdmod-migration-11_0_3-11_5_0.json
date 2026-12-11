@@ -562,6 +562,16 @@
             "sql_file_list": [
                 "migrations/11.0.0-11.5.0/modw_cloud/update_instance_data.sql"
             ]
+        },
+        {
+            "name": "updateSessionRecordsNullDefaults",
+            "description": "Set PI and field of science that were stored as 0 instead of their defaults (-1 and 1) in session records",
+            "namespace": "ETL\\Maintenance",
+            "options_class": "MaintenanceOptions",
+            "class": "ExecuteSql",
+            "sql_file_list": [
+                "migrations/11.0.0-11.5.0/modw_cloud/session_records_null_defaults.sql"
+            ]
         }
     ]
 }
