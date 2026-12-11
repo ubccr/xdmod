@@ -17,7 +17,16 @@
      /usr/sbin/postfix stop
      pkill php-fpm
  }
-@@ -30,13 +27,6 @@
+@@ -24,19 +21,15 @@
+         ;;
+     restart)
+         $0 stop
++        while pgrep -x "httpd" > /dev/null; do
++            sleep 1
++        done
+         $0 start
+         ;;
+     nodaemon)
          $0 start
          while sleep 1; do
 
