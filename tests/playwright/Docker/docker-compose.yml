@@ -19,6 +19,7 @@ services:
             - mariadb
         command: sleep infinity
     mariadb:
+        image: mariadb:10.3.39
         build:
             context: mariadb
         container_name: mariadb
@@ -35,6 +36,9 @@ services:
             MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: true
         ports:
             - "3306:3306"
+        volumes:
+            - ./mariadb/data:/docker-entrypoint-initdb.d:ro
+            - ./mariadb/mariadb.conf.d:/etc/mysql/mariadb.conf.d:ro
     playwright:
         image:  mcr.microsoft.com/playwright:v1.60.0-jammy
         hostname: playwright
