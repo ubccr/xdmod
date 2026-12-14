@@ -57,20 +57,17 @@ class BaseController extends AbstractController
      * @param LoggerInterface $logger
      * @param Environment $twig
      * @param Tokens $tokenHelper
-     * @param ContainerBagInterface $parameters
      * @param IniConfiguration $portalSettings
      */
     public function __construct(
         LoggerInterface            $logger,
         Environment                $twig,
         Tokens                     $tokenHelper,
-        ContainerBagInterface      $parameters,
         protected IniConfiguration $portalSettings
     ) {
         $this->logger = $logger;
         $this->twig = $twig;
         $this->tokenHelper = $tokenHelper;
-        $this->parameters = $parameters;
     }
 
 
