@@ -146,6 +146,9 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
         // again from the server would discard those changes, so add the new
         // chart to the list that is already loaded.
         if (instance.queriesStoreLoaded) {
+            // A search in the chart list hides charts from the check for
+            // whether the name is already used.
+            instance.queriesStore.clearFilter();
             loadSummaryChart();
             return;
         }
