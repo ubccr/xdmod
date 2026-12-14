@@ -6,6 +6,7 @@ use ArrayObject;
 use CCR\Configuration\IniConfiguration;
 use CCR\Kernel;
 use InvalidArgumentException;
+use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 // The fixture kernel is used only by this test.
 // phpcs:ignoreFile PSR1.Classes.ClassDeclaration.MultipleClasses
@@ -323,6 +327,33 @@ INI
         }
     }
 
+    public function testProdExcludesNotFoundExceptionsBeforeAndAfterServerErrors(): void
+    {
+        (new Filesystem())->dumpFile($this->directory . '/portal_settings.d/module.ini', "[general]\ndebug_mode = off\n");
+        $this->kernel->boot();
+        $container = $this->kernel->getContainer();
+        $logger = $container->get('test.logger');
+        $requests = $container->get('request_stack');
+        $requests->push(Request::create('/missing'));
+        try {
+            // A 500 must neither flush an earlier 404 nor disable filtering for later records.
+            $logger->error('Missing before', ['exception' => new NotFoundHttpException()]);
+            $logger->error('Server failure', ['exception' => new HttpException(500)]);
+            $logger->error('Missing after', ['exception' => new NotFoundHttpException()]);
+        } finally {
+            $requests->pop();
+        }
+
+        foreach (['exceptions.log', 'stderr.log'] as $filename) {
+            $logFile = $this->kernel->getLogDir() . '/' . $filename;
+            $this->assertFileExists($logFile);
+            $contents = file_get_contents($logFile);
+            $this->assertStringContainsString('Server failure', $contents, $filename);
+            $this->assertStringNotContainsString('Missing before', $contents, $filename);
+            $this->assertStringNotContainsString('Missing after', $contents, $filename);
+        }
+    }
+
     /**
      * Supplies the portal settings that allow or filter info-level deprecations in production.
      */
@@ -376,6 +407,10 @@ INI
                 continue;
             }
 
+            // FingersCrossedHandler accepts all levels for buffering. Check the underlying stream.
+            if ($handler instanceof FingersCrossedHandler) {
+                $handler = $handler->getHandler();
+            }
             // Stream handlers use the portal setting. Check all levels for the expected cutoff.
             foreach (Level::cases() as $level) {
                 $record = new LogRecord(new \DateTimeImmutable(), 'app', $level, 'Test message');
