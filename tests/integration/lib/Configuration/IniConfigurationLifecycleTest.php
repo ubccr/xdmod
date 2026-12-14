@@ -187,7 +187,6 @@ class IniConfigurationLifecycleKernel extends Kernel
 
                 public function process(ContainerBuilder $container): void
                 {
-                    $container->setParameter('log_dir', $this->directory . '/logs');
                     // Preserve the application's service definition, including sharing
                     // and logger wiring; override only the path used by these tests.
                     $container->getDefinition(IniConfiguration::class)

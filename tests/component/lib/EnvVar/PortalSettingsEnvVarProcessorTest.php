@@ -506,7 +506,6 @@ class PortalSettingsEnvVarProcessorKernel extends Kernel
                 public function process(ContainerBuilder $container): void
                 {
                     // Point the real INI service at the fixture and expose the configured application logger.
-                    $container->setParameter('log_dir', $this->directory . '/logs');
                     $container->getDefinition(IniConfiguration::class)
                         ->setArgument('$iniFilePath', $this->directory . '/portal_settings.ini');
                     $container->setAlias('test.logger', 'monolog.logger')->setPublic(true);

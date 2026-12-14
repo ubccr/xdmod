@@ -89,7 +89,7 @@ class DottedPortalSettingsEnvVarTest extends TestCase
         $container = $this->createContainer();
         $container->register(LogLevelEnvVarProcessor::class)->addTag('container.env_var_processor');
         $container->setParameter('xdmod.log_level', '%env(xdmod_log_level:portal_settings:general.debug_mode)%');
-        $container->setParameter('test.log_dir', $this->fixtureDirectory);
+        $container->setParameter('kernel.logs_dir', $this->fixtureDirectory);
 
         // Load the real bundle configuration so its extension pass processes the dotted path and level parameter.
         $bundle = new MonologBundle();
@@ -99,7 +99,7 @@ class DottedPortalSettingsEnvVarTest extends TestCase
             'handlers' => [
                 'portal' => [
                     'type' => 'stream',
-                    'path' => '%test.log_dir%/%env(portal_settings:general.exceptions_logfile)%',
+                    'path' => '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%',
                     'level' => '%xdmod.log_level%',
                 ],
             ],
