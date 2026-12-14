@@ -25,9 +25,9 @@ class UserAuthController extends BaseController
 
     protected PasswordResetService $passwordResetService;
 
-    public function __construct(LoggerInterface $logger, Environment $twig, Tokens $tokenHelper, ContainerBagInterface $parameters, IniConfiguration $portalSettings, PasswordResetService $passwordResetService)
+    public function __construct(LoggerInterface $logger, Environment $twig, Tokens $tokenHelper, IniConfiguration $portalSettings, PasswordResetService $passwordResetService)
     {
-        parent::__construct($logger, $twig, $tokenHelper, $parameters, $portalSettings);
+        parent::__construct($logger, $twig, $tokenHelper, $portalSettings);
         $this->passwordResetService = $passwordResetService;
     }
 

@@ -43,11 +43,10 @@ class UserAdminController extends BaseController
         LoggerInterface $logger,
         Environment $twig,
         Tokens $tokenHelper,
-        ContainerBagInterface $parameters,
         IniConfiguration $portalSettings,
         PasswordResetService $passwordResetService
     ) {
-        parent::__construct($logger, $twig, $tokenHelper, $parameters, $portalSettings);
+        parent::__construct($logger, $twig, $tokenHelper, $portalSettings);
         $this->passwordResetService = $passwordResetService;
     }
 

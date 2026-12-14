@@ -49,11 +49,6 @@ class BaseController extends AbstractController
     protected $tokenHelper;
 
     /**
-     * @var ContainerBagInterface
-     */
-    protected ContainerBagInterface $parameters;
-
-    /**
      * @param LoggerInterface $logger
      * @param Environment $twig
      * @param Tokens $tokenHelper
