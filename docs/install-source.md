@@ -43,7 +43,9 @@ Add any user that will run Open XDMoD to the `xdmod` group:
 Replace `jdoe` with an appropriate username.  Typically, you will need to log
 out of your system and log back in for this change to take effect.
 
-Update log directory and file ownership and permissions:
+Set ownership and permissions on the application log directory and files.
+Symfony checks that this directory is writable when it builds its container.
+If you used `--logdir`, substitute that path for the `logs` directory below.
 
     # chmod 770 /opt/xdmod-{{ page.sw_version }}/logs
     # chown apache:xdmod /opt/xdmod-{{ page.sw_version }}/logs
@@ -60,6 +62,24 @@ XDMoD commands.
 Update the bin directory permissions so that only users with the `xdmod` group can run Open XDMoD commands:
 
     # chmod 750 /opt/xdmod-{{ page.sw_version }}/bin/*
+
+Set Symfony Cache Directory Permissions
+---------------------------------------
+
+Install your distribution's `acl` package for `setfacl`, then run these
+commands as root. Set `web_user` to your Apache service username if it differs
+from `apache`. If you used `--datadir`, set `runtime_dir` to that directory
+with `/var` appended.
+
+    # web_user=apache
+    # runtime_dir=/opt/xdmod-{{ page.sw_version }}/share/var
+    # setfacl -m "u:${web_user}:--x,u:xdmod:--x" "$runtime_dir"
+    # setfacl -R -P -m "u:${web_user}:rwX,u:xdmod:rwX" "$runtime_dir/cache"
+    # find "$runtime_dir/cache" -type d \
+        -exec setfacl -m "d:u:${web_user}:rwx,d:u:xdmod:rwx" {} +
+
+The default ACLs give Apache and the `xdmod` service account access to new
+cache directories when `general.debug_mode` changes.
 
 Run Configuration Script
 ------------------------

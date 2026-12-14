@@ -178,11 +178,14 @@ function main()
 
 function installAll(array $dirs)
 {
-    global $destDir;
+    global $destDir, $name;
 
     _info('Copying files');
 
     installData($dirs['src'],       $destDir . $dirs['data']);
+    if ($dirs['installtype'] === 'source' && $name === 'xdmod') {
+        createDir($destDir . $dirs['data'] . '/var/cache');
+    }
     installBin($dirs['src'],        $destDir . $dirs['bin']);
     installLib($dirs['src'],        $destDir . $dirs['lib']);
     installConf($dirs['src'],       $destDir . $dirs['conf']);

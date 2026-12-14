@@ -27,6 +27,11 @@ class Kernel extends BaseKernel
         return BASE_DIR;
     }
 
+    public function getLogDir(): string
+    {
+        return \LOG_DIR;
+    }
+
     /**
      * Builds the container with support for portal setting selectors such as
      * `%env(portal_settings:general.debug_mode)%` in Symfony YAML configuration.
