@@ -25,7 +25,8 @@ jobs:
       XDMOD_TEST_MODE: << parameters.install-type >>
     steps:
       - checkout
-      - setup_remote_docker
+      - setup_remote_docker:
+          docker_layer_caching: true
       - run:
           name: Download test artifacts
           command: ~/project/tests/playwright/Docker/mariadb/getdata.sh
