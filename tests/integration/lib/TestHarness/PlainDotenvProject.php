@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace IntegrationTests\TestHarness;
 
-
 use FilesystemIterator;
 use Symfony\Component\Filesystem\Filesystem;
 
