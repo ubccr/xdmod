@@ -1001,9 +1001,15 @@ class Usage extends Common
     private function convertChartRequest(array $usageRequest, $useGivenFormat) {
         // Start with a Metric Explorer request pre-filled with defaults
         // not present in Usage requests.
+        //
+        // Metric Explorer only accepts 'y'/'n' for these flags. show_title is
+        // 'n' because Usage builds its own title from the chart it gets back
+        // (see the title handling in getCharts()); it relies on the Metric
+        // Explorer promoting the filter subtitle into the title when no title
+        // is shown.
         $meRequest = array(
-            'show_title' => true,
-            'show_filters' => true,
+            'show_title' => 'n',
+            'show_filters' => 'y',
             'format' => '_internal',
             'show_remainder' => true,
             'data_series' => array(
