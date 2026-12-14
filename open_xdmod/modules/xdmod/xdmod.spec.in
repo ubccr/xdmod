@@ -59,36 +59,6 @@ DESTDIR=$RPM_BUILD_ROOT ./install \
 mkdir -p $RPM_BUILD_ROOT%{xdmod_export_dir}
 mkdir -p "$RPM_BUILD_ROOT%{_datadir}/%{name}/var/cache"
 
-# List the staged data entries that have no explicit declaration below.
-# This is being done to make sure that we don't have duplicate entries.
-data_dir="%{_datadir}/%{name}"
-staged_data_dir="$RPM_BUILD_ROOT$data_dir"
-
-# The purpose for this block of code is to create a distinct set of files to be used in the `%files` blockbelow.
-# This will ensure that we do not have duplicate file listings and will automatically catch any new files / dirs
-# added in the future.
-#
-# Here's a quick explanation of the globs we use in the for loop below:
-# The * pattern matches entries whose names do not start with a dot.
-# The .[!.]* pattern matches a leading dot followed by a non-dot character.
-# The ..?* pattern matches two leading dots followed by at least one character.
-# Together the two hidden-entry patterns cover all hidden names while
-# excluding the special directory entries . and ..
-for entry in "$staged_data_dir"/* "$staged_data_dir"/.[!.]* "$staged_data_dir"/..?*; do
-    # Skip unmatched globs. Keep symbolic links even if their targets are absent.
-    [ -e "$entry" ] || [ -L "$entry" ] || continue
-
-    # Leave runtime directories and config files to their explicit declarations
-    # so RPM assigns the intended attributes and includes each path once.
-    case "${entry##*/}" in
-        var|config) continue ;;
-    esac
-
-    # Write the quoted installed path with the buildroot prefix removed.
-    # Doubling the percent signs preserves the printf placeholders in the spec.
-    printf '"%%s/%%s"\n' "$data_dir" "${entry##*/}"
-done > xdmod-data.files
-
 %post
 # Create log files that need to be writable by both Apache and Open XDMoD scripts.
 for file in exceptions.log query.log; do
@@ -97,15 +67,22 @@ for file in exceptions.log query.log; do
     chmod 0660 %{_localstatedir}/log/%{name}/$file
 done
 
-# The directory where Symfony creates runtime cache / log directories & files.
+# Symfony creates an environment-specific cache under this directory.
 runtime_dir=%{_datadir}/%{name}/var
 cache_dir="$runtime_dir/cache"
 
-# Grant access to existing cache content and set inheritance for new content.
-# This resolves the issues with the Symfony not having privs to create
-# cache / log directories for new environments.
+# Give Apache and xdmod traversal access on var so both can reach var/cache.
+# The ACL grants execute only, which is sufficient to traverse a known path.
 setfacl -m u:apache:--x,u:xdmod:--x "$runtime_dir" || exit 1
+
+# Give both accounts read and write access to the cache tree already on disk,
+# including content from before an upgrade. Use X to grant execute on
+# directories and already-executable files, and skip symbolic links with -P.
 setfacl -R -P -m u:apache:rwX,u:xdmod:rwX "$cache_dir" || exit 1
+
+# Set inheritable ACLs on the cache root and every existing subdirectory.
+# This gives both accounts access to newly created cache content, including
+# the new environment cache when general.debug_mode changes.
 find "$cache_dir" -type d \
     -exec setfacl -m d:u:apache:rwx,d:u:xdmod:rwx {} + || exit 1
 
@@ -118,18 +95,14 @@ exit 0
 %clean
 rm -rf $RPM_BUILD_ROOT
 
-# Use the previously created unique file list to define what files this rpm owns as opposed to
-# a manual listing of files / directories.
-%files -f xdmod-data.files
+%files
 %defattr(0750,root,xdmod,-)
 %{_bindir}/%{name}-*
 %{_bindir}/acl-*
 
 %defattr(-,root,root,-)
 %{_libdir}/%{name}/
-%dir %{_datadir}/%{name}
-%dir %{_datadir}/%{name}/var
-%dir %{_datadir}/%{name}/var/cache
+%{_datadir}/%{name}/
 
 %{_docdir}/%{name}-%{version}__PRERELEASE__/
 
