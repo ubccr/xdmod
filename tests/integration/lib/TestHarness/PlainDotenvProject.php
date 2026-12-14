@@ -13,6 +13,38 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final class PlainDotenvProject
 {
+    /**
+     * Builds a disposable project with a valid application_secret in its base
+     * portal settings and no secret in .env. The tests can control the secret
+     * and add overrides without editing the checkout's configuration.
+     */
+    public static function createWithPortalSecret(string $directory, string $secret): void
+    {
+        self::create($directory, "APP_ENV=prod\n");
+
+        $filesystem = new Filesystem();
+        $settings = $directory . '/configuration/portal_settings.ini';
+        $originalSettings = file_get_contents($settings);
+        if ($originalSettings === false) {
+            throw new \RuntimeException('Could not read the portal settings fixture.');
+        }
+        $contents = preg_replace(
+            '/^application_secret[ \t]*=.*$/m',
+            'application_secret = "' . $secret . '"',
+            $originalSettings,
+            1,
+            $replacements
+        );
+        if ($contents === null || $replacements !== 1) {
+            throw new \RuntimeException('The portal settings fixture must declare application_secret.');
+        }
+
+        // Replace the fixture symlinks before writing settings or overrides.
+        $filesystem->remove([$settings, $directory . '/configuration/portal_settings.d']);
+        $filesystem->dumpFile($settings, $contents);
+        $filesystem->mkdir($directory . '/logs');
+    }
+
     public static function create(string $directory, string $dotenv = "APP_ENV=prod\nAPP_SECRET=explicit-test-value\n"): void
     {
         $filesystem = new Filesystem();

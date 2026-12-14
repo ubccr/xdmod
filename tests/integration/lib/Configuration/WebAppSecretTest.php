@@ -22,6 +22,8 @@ class WebAppSecretTest extends TestCase
      */
     public function testWebEntryPointRejectsExplicitAppSecret(string $path, string $accept, bool $usePlainDotenv = false): void
     {
+        // Use a disposable directory for the response probe and, when needed,
+        // an isolated project whose plain .env is the source of APP_SECRET.
         $filesystem = new Filesystem();
         $directory = sys_get_temp_dir() . '/xdmod-http-status-' . bin2hex(random_bytes(8));
         $probe = $directory . '/status.php';
@@ -61,6 +63,8 @@ class WebAppSecretTest extends TestCase
                 });
                 PHP_PROBE);
 
+            // Set APP_SECRET in the process or let Dotenv load it from the
+            // fixture. Pass request globals so both page and REST paths are tested.
             $process = $this->runWebEntryPoint([
                 'APP_DEBUG' => '1',
                 'APP_RUNTIME' => 'WebAppSecretResponseProbeRuntime',
@@ -71,6 +75,8 @@ class WebAppSecretTest extends TestCase
                 'SERVER_PROTOCOL' => 'HTTP/1.1',
             ], ['-d', 'auto_prepend_file=' . $probe], $project);
 
+            // Confirm the child renders the rejection as a JSON response and
+            // reports where the application secret must be configured.
             self::assertSame(0, $process->getExitCode(), 'Symfony should render the exception as a response.');
             $response = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame(500, $response['status']);
@@ -82,12 +88,14 @@ class WebAppSecretTest extends TestCase
                 $body['message']
             );
         } finally {
+            // Clean up the response probe and any project fixture after every case.
             $filesystem->remove($directory);
         }
     }
 
     public static function requestPaths(): iterable
     {
+        // Cover both request types with each source of the rejected value.
         yield 'web page' => ['/index.php', 'text/html'];
         yield 'REST endpoint' => ['/rest/v1.0/warehouse/dimensions', 'application/json'];
         yield 'web page with a plain .env value' => ['/index.php', 'text/html', true];
@@ -96,28 +104,35 @@ class WebAppSecretTest extends TestCase
 
     /**
      * Verifies that the kernel created by html/index.php resolves kernel.secret
-     * from general.application_secret when APP_SECRET is unset.
+     * from portal settings and handles a request when APP_SECRET is unset.
      *
      * This catches regressions that reintroduce a dependency on APP_SECRET or
      * break the portal settings lookup in the compiled Symfony container.
+     *
+     * @dataProvider portalSecretSources
      */
-    public function testWebEntryPointReadsAppSecretFromPortalSettings(): void
+    public function testWebEntryPointReadsAppSecretFromPortalSettings(bool $useOverride): void
     {
-        // Use a unique override and a generated secret to distinguish the test
-        // value from any application secret already configured in this checkout.
+        // Give each case its own configuration and kernel cache so the resolved
+        // secret can only come from that case's fixture.
         $filesystem = new Filesystem();
-        $id = bin2hex(random_bytes(8));
-        $directory = sys_get_temp_dir() . '/xdmod-web-secret-' . $id;
-        $override = CONFIG_DIR . '/portal_settings.d/zzzz-web-secret-test-' . $id . '.ini';
+        $directory = sys_get_temp_dir() . '/xdmod-web-secret-' . bin2hex(random_bytes(8));
+        $project = $directory . '/project';
         $secret = bin2hex(random_bytes(24));
 
         try {
-            $filesystem->dumpFile($override, "[general]\napplication_secret = \"$secret\"\n");
+            PlainDotenvProject::createWithPortalSecret($project, $secret);
+            // Give the override a different value so this case proves that
+            // portal_settings.d takes precedence over portal_settings.ini.
+            if ($useOverride) {
+                $secret = bin2hex(random_bytes(24));
+                $override = $project . '/configuration/portal_settings.d/secret.ini';
+                $filesystem->dumpFile($override, "[general]\napplication_secret = \"$secret\"\n");
+            }
 
             // PHP prepends this probe in the child process. It registers a test
-            // runtime that receives the kernel created by html/index.php, boots
-            // it without routing a request, and compares the resolved secret
-            // against the fixture. It reports only a match marker and exit code.
+            // runtime that compares the resolved secret and exercises the main
+            // request listener through the home route's OPTIONS handler.
             $probe = $directory . '/probe.php';
             $filesystem->dumpFile($probe, <<<'PHP_PROBE'
                 <?php
@@ -131,15 +146,20 @@ class WebAppSecretTest extends TestCase
                     {
                         public function getRunner(?object $application): \Symfony\Component\Runtime\RunnerInterface
                         {
-                            // Boot the kernel created by html/index.php and inspect it without routing a request.
                             return new \Symfony\Component\Runtime\Runner\ClosureRunner(static function () use ($application): int {
+                                // Compare the resolved parameter inside the child
+                                // process so the probe never prints the secret.
                                 $application->boot();
                                 $actual = $application->getContainer()->getParameter('kernel.secret');
                                 if (!hash_equals(getenv('XDMOD_TEST_EXPECTED_SECRET'), $actual)) {
                                     return 1;
                                 }
 
-                                echo 'Portal secret matched';
+                                // The home route's OPTIONS handler checks that the
+                                // request listener allows valid setup without rendering the portal.
+                                $request = \Symfony\Component\HttpFoundation\Request::create('/', 'OPTIONS');
+                                $response = $application->handle($request);
+                                echo $response->getStatusCode();
                                 return 0;
                             });
                         }
@@ -147,21 +167,30 @@ class WebAppSecretTest extends TestCase
                 });
                 PHP_PROBE);
 
-            // Start the real web entry point in a fresh process. The helper
-            // removes inherited APP_SECRET, and debug mode checks cache freshness.
+            // Run the actual web entry point with the fixture secret as the
+            // expected value and the helper's default of an unset APP_SECRET.
             $process = $this->runWebEntryPoint([
-                'APP_DEBUG' => '1',
                 'APP_RUNTIME' => 'WebAppSecretProbeRuntime',
                 'XDMOD_TEST_EXPECTED_SECRET' => $secret,
-            ], ['-d', 'auto_prepend_file=' . $probe]);
+            ], ['-d', 'auto_prepend_file=' . $probe], $project);
 
-            // Require both a successful exit and confirmation that the probe ran.
-            self::assertSame(0, $process->getExitCode(), 'The web kernel should load the secret from the portal override.');
-            self::assertTrue(str_contains($process->getOutput(), 'Portal secret matched'), 'The web kernel probe must run.');
+            // A successful probe must resolve the secret and return HTTP 200.
+            self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+            self::assertSame('200', $process->getOutput());
         } finally {
-            // Remove the temporary probe and portal override even if the child fails.
-            $filesystem->remove([$override, $directory]);
+            // Remove the generated settings, cache, and probe even on failure.
+            $filesystem->remove($directory);
         }
+    }
+
+    /**
+     * Exercises both the base INI file and a portal_settings.d override so the
+     * web kernel must resolve the secret using the configured override precedence.
+     */
+    public static function portalSecretSources(): iterable
+    {
+        yield 'portal_settings.ini' => [false];
+        yield 'portal_settings.d override' => [true];
     }
 
     /**
@@ -175,6 +204,8 @@ class WebAppSecretTest extends TestCase
      */
     private function runWebEntryPoint(array $environment, array $phpOptions = [], string $project = BASE_DIR): Process
     {
+        // Keep PHP diagnostics on stderr so stdout contains only probe output.
+        // The array union gives caller-supplied environment values precedence.
         $process = new Process(
             [PHP_BINARY, '-d', 'display_errors=stderr', ...$phpOptions, $project . '/html/index.php'],
             $project,
