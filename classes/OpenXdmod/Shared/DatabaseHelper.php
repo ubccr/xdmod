@@ -38,16 +38,12 @@ class DatabaseHelper
         $console->displayMessage(
             'Creating User ' . $settings['db_user']
         );
-        // TODO: If db_host is not localhost, need to set $localHost to
-        // the correct hostname or IP address.
-        $localHost = $settings['db_host'];
 
         MySQLHelper::grantAllPrivileges(
             $settings['db_host'],
             $settings['db_port'],
             $username,
             $password,
-            $localHost,
             $settings['db_user'],
             $settings['db_pass']
         );
@@ -97,10 +93,6 @@ class DatabaseHelper
                 $database
             );
 
-            // TODO: If db_host is not localhost, need to set $localHost to
-            // the correct hostname or IP address.
-            $localHost = $settings['db_host'];
-
             $console->displayMessage(
                 "Granting privileges on database `$database`."
             );
@@ -110,7 +102,6 @@ class DatabaseHelper
                 $username,
                 $password,
                 $database,
-                $localHost,
                 $settings['db_user'],
                 $settings['db_pass']
             );
