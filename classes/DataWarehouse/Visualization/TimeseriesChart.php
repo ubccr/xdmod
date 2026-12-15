@@ -676,10 +676,13 @@ class TimeseriesChart extends AggregateChart
                                 $yAxis['showgrid'] = $yAxisCount > 1 ? false : true;
                                 $xAxis['domain'] = array($xAxisBottomBoundStart, $xAxisTopBoundStart);
 
-                                $xAxis['tickmode'] = $this->_chart['layout']['xaxis']['tickmode'];
-                                $xAxis['tick0'] = $this->_chart['layout']['xaxis']['tick0'];
-                                $xAxis['dtick'] = $this->_chart['layout']['xaxis']['dtick'];
-                                $xAxis['type'] = $this->_chart['layout']['xaxis']['type'];
+                                // The date axis of a timeseries chart uses tickvals,
+                                // so it does not always have tick0 and dtick.
+                                foreach (array('tickmode', 'tick0', 'dtick', 'type') as $key) {
+                                    if (isset($this->_chart['layout']['xaxis'][$key])) {
+                                        $xAxis[$key] = $this->_chart['layout']['xaxis'][$key];
+                                    }
+                                }
 
                                 $this->_chart['layout'][$xAxisName] = $yAxis;
                                 $this->_chart['layout']['yaxis'] = $xAxis;
