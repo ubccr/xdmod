@@ -631,7 +631,21 @@ warehouse.  If this data is omitted, it is assumed that the resource is
 
 Defines resource types and associates resource types with realms.  Each
 resource in `resources.json` should reference a resource type from this file.
-This file typically should not be changed.
+
+The `realms` list of each resource type determines which resource types are
+included in the Resource Specifications realm: only resources whose type lists
+`ResourceSpecifications` are included in its aggregation. If you add a resource
+type for compute resources whose capacity should be reported, include
+`ResourceSpecifications` in its `realms` list.
+
+Changes to this file are loaded the next time `xdmod-ingestor` is run, and
+apply to resource specifications aggregated after that. To re-aggregate
+existing Resource Specifications data with the new settings, run:
+
+```
+$ xdmod-ingestor
+$ xdmod-ingestor --aggregate=resourcespecs --last-modified-start-date "2000-01-01"
+```
 
 ### resource_allocation_types.json
 

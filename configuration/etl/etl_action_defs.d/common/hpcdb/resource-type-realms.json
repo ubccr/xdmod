@@ -23,7 +23,8 @@
                 "schema": "moddb",
                 "name": "realms",
                 "alias": "r",
-                "on": "r.display = srtr.realm"
+                "#": "Match on name, not display: acl-config sets display to the human readable name (e.g. 'Resource Specifications'). The name column collation is case insensitive.",
+                "on": "r.name = srtr.realm"
             }
         ]
     }
