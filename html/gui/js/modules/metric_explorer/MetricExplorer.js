@@ -140,6 +140,19 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
         } //loadSummaryChart
 
         instance.maximizeScale();
+
+        // Once the list of charts has been loaded it may hold charts with
+        // unsaved changes, which only exist in the browser. Loading the list
+        // again from the server would discard those changes, so add the new
+        // chart to the list that is already loaded.
+        if (instance.queriesStoreLoaded) {
+            // A search in the chart list hides charts from the check for
+            // whether the name is already used.
+            instance.queriesStore.clearFilter();
+            loadSummaryChart();
+            return;
+        }
+
         instance.on('dwdesc_loaded', function() {
             instance.queriesStore.on('load', function( /*t, records*/ ) {
                 loadSummaryChart();
@@ -4675,6 +4688,9 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
             }), //writer
             listeners: {
                 scope: this,
+                load() {
+                    this.queriesStoreLoaded = true;
+                },
                 write: function(store, action, result, res, rs) {
                     var sm = this.queriesGridPanel.getSelectionModel();
                     var recIndex = store.findBy(function(record) {
