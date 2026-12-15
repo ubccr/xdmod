@@ -105,6 +105,31 @@
             }
         },
         {
+            "name": "resource-type-realms",
+            "description": "Ingest the realms associated with each resource type from the resource types file",
+            "definition_file": "common/staging/resource-type-realms.json",
+            "endpoints": {
+                "source": {
+                    "type": "configurationfile",
+                    "name": "Resource types",
+                    "path": "${base_dir}/../resource_types.json",
+                    "field_names": [
+                        "abbrev",
+                        "realm"
+                    ],
+                    "filters": [
+                        {
+                            "#": "Reformat config file for ETLs purposes.",
+                            "type": "external",
+                            "name": "jq",
+                            "path": "jq",
+                            "arguments": "'[(.resource_types | keys) as $a | .resource_types as $rt |  $a[] | {abbrev: . , realm: $rt[.].realms[]}]'"
+                        }
+                    ]
+                }
+            }
+        },
+        {
             "name": "resource-allocation-types",
             "description": "Ingest resource allocation types file",
             "definition_file": "common/staging/resource-allocation-type.json",
