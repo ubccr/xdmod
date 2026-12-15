@@ -2603,19 +2603,4 @@ class WarehouseController extends BaseController
             'data' => $limit
         ]);
     }
-
-    /**
-     * Get the value configured in the portal settings for the maximum number
-     * of rows that can be returned in a single response from the raw data
-     * endpoint.
-     *
-     * @return int
-     * @throws Exception if the 'datawarehouse' section and/or the
-     *                   'rest_raw_row_limit' option have not been set in the
-     *                   portal configuration.
-     */
-    private function getConfiguredRawDataLimit(): int
-    {
-
-    }
 }
