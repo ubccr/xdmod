@@ -1679,8 +1679,19 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
         }
         var originalTitle = axis.otitle;
         var defaultTitle = axis.dtitle;
+        // Plotly stores the range of a log axis as log10 values, so convert
+        // it back to data values for display and comparison.
+        const toDataValue = (rangeValue) => {
+            if (axis.type === 'log' && rangeValue !== null && rangeValue !== undefined) {
+                return 10 ** rangeValue;
+            }
+            return rangeValue;
+        };
+        const axisRange = Array.isArray(axis.range) ? axis.range : [null, null];
+        const currentMin = toDataValue(axisRange[0]);
+        const currentMax = toDataValue(axisRange[1]);
         var minField = new Ext.form.NumberField({
-            value: axis.range[0],
+            value: currentMin,
             listeners: {
                 specialkey: function(field, e) {
                     if (e.getKey() == e.ENTER) {
@@ -1693,7 +1704,7 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
             }
         });
         var maxField = new Ext.form.NumberField({
-            value: axis.range[1],
+            value: currentMax,
             listeners: {
                 specialkey: function(field, e) {
                     if (e.getKey() == e.ENTER) {
@@ -1793,8 +1804,8 @@ Ext.apply(XDMoD.Module.MetricExplorer, {
         }
 
         handler = function() {
-            var oldMin = axis.range[0],
-                oldMax = axis.range[1],
+            var oldMin = currentMin,
+                oldMax = currentMax,
                 allLog = setLog.getValue(),
                 axisType = null,
                 newMin = minField.getValue(),

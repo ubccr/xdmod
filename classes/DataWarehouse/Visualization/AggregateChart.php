@@ -885,12 +885,16 @@ class AggregateChart
                 $yAxisLabel = '';
             }
 
+            $isLogAxis = $yAxisObject->log_scale || $yAxisType == 'log';
+            $yAxisRangeMin = $this->getAxisRangeValue($yAxisMin, $isLogAxis);
+            $yAxisRangeMax = $this->getAxisRangeValue($yAxisMax, $isLogAxis);
+
             // populate the yAxis:
             $yAxis = array(
                 'automargin' => true,
                 'autorangeoptions' => array(
-                    'minallowed' => $yAxisMin,
-                    'maxallowed' => $yAxisMax
+                    'minallowed' => $yAxisRangeMin,
+                    'maxallowed' => $yAxisRangeMax
                 ),
                 'cliponaxis' => false,
                 'layer' => 'below traces',
@@ -914,9 +918,9 @@ class AggregateChart
                 'tickmode' => 'auto',
                 'nticks' => 10,
                 'index' => $yAxisIndex,
-                'type' => ($yAxisObject->log_scale || $yAxisType == 'log') ? 'log' : 'linear',
+                'type' => $isLogAxis ? 'log' : 'linear',
                 'rangemode' => 'tozero',
-                'range' => [$yAxisMin, $yAxisMax],
+                'range' => [$yAxisRangeMin, $yAxisRangeMax],
                 'gridwidth' => $yAxisCount > 1 ? 0 : 1 + ($font_size / 8),
                 'gridcolor' => '#c0c0c0',
                 'linewidth' => 2 + $font_size / 4,
@@ -1311,7 +1315,7 @@ class AggregateChart
 
                         $this->_chart['layout']["{$xAxisName}"]['domain'] = array(0,1);
                         $this->_chart['layout']["{$xAxisName}"]['title']['standoff'] = 0;
-                        $this->_chart['layout']["{$xAxisName}"]['type'] = $yAxisObject->log_scale ? 'log' : '-';
+                        $this->_chart['layout']["{$xAxisName}"]['type'] = $isLogAxis ? 'log' : '-';
                         $this->_chart['layout']["{$xAxisName}"]['showgrid'] =$yAxisCount > 1 ? false : true;
 
                         $this->_chart['layout']['yaxis']['linewidth'] = 2 + $font_size / 4;
@@ -1674,6 +1678,28 @@ class AggregateChart
             return $axis->{$origLabel};
         }
         return null;
+    }
+
+    /**
+     * Convert a y axis bound from data units to the units Plotly expects in
+     * an axis 'range' or 'autorangeoptions'. On a log axis Plotly reads
+     * these as log10 values, so passing data values (e.g. a min of 150)
+     * would set the range to 10^150 and leave the axis without tick labels.
+     *
+     * @param float|null $value bound in data units, or null for no bound.
+     * @param bool $isLogAxis whether the axis uses a log scale.
+     * @return float|null the bound in axis range units, or null if the
+     *                    bound cannot be shown on the axis.
+     */
+    protected function getAxisRangeValue($value, $isLogAxis)
+    {
+        if (!$isLogAxis || $value === null) {
+            return $value;
+        }
+        if (!is_numeric($value) || $value <= 0) {
+            return null;
+        }
+        return log10($value);
     }
 
     protected function getColorFromDataDescription($data_description) {
