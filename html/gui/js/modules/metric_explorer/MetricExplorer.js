@@ -2294,6 +2294,11 @@ Ext.extend(XDMoD.Module.MetricExplorer, XDMoD.PortalModule, {
             });
 
             r.stack = new XDMoD.ChangeStack({
+                // A chart that is not inserted (the scratchpad chart) starts
+                // with an empty stack so that it is not shown as modified.
+                // Keep its starting state so that the first change to it can
+                // still be undone.
+                initialState: insert ? null : r.data,
                 listeners: {
                     'update': function(changeStack, record, action) {
                         instance.handleChartModification(changeStack, record, action);

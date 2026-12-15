@@ -28,6 +28,14 @@
                 "columns": [
                     "staging_resource_type_realm_id"
                 ]
+            },
+            {
+                "name": "idx_abbrev_realm",
+                "columns": [
+                    "abbrev",
+                    "realm"
+                ],
+                "is_unique": true
             }
         ]
     }
