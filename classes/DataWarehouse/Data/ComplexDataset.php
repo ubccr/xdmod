@@ -272,17 +272,16 @@ class ComplexDataset
         if (!isset($this->_xAxisDataObject) || $force_reexec === true) {
             $names = array();
             $tempXDataObject = array();
-            $sort_type = 'none';
+
+            // All of the datasets share the x axis, so it can only be sorted
+            // one way: as specified by the last dataset that has a sort type.
+            // A sort by value uses that dataset's values.
+            $sortDataDescripterAndDataset = $this->getSortDataDescripterAndDataset();
+            $sort_type = $sortDataDescripterAndDataset === null
+                ? 'none'
+                : $sortDataDescripterAndDataset->data_description->sort_type;
 
             foreach ($this->_dataDescripters as $dataDescripterAndDataset) {
-                if (
-                    $dataDescripterAndDataset->data_description->sort_type
-                    !== 'none'
-                ) {
-                    $sort_type = $dataDescripterAndDataset->data_description
-                                                          ->sort_type;
-                }
-
                 $subXAxisObject
                     = $dataDescripterAndDataset->dataset->getColumn(
                         'dim_'
@@ -291,27 +290,32 @@ class ComplexDataset
 
                 $names[$subXAxisObject->getName()] = $subXAxisObject->getName();
 
-                $yAxisDataObject
-                    = $dataDescripterAndDataset->dataset->getColumn(
-                        'met_'
-                        . $dataDescripterAndDataset->data_description->metric
-                    );
+                $isSortDataset = $dataDescripterAndDataset === $sortDataDescripterAndDataset;
+                if ($isSortDataset) {
+                    $yAxisDataObject
+                        = $dataDescripterAndDataset->dataset->getColumn(
+                            'met_'
+                            . $dataDescripterAndDataset->data_description->metric
+                        );
+                }
 
                 // Ensure that all possible x values are reflected in the _xAxisDataObject
                 foreach ($subXAxisObject->getValues() as $index => $label) {
 
                     // if we are missing this x value, add it to temp xAxisDataObject
                     if (!isset($tempXDataObject[$label])) {
-
-                        $order = $subXAxisObject->getOrderId($index);
-                        $value = $yAxisDataObject->getValue($index);
-
                         $tempXDataObject[$label] = array(
                             'label' => $label, // x value from x axis obj
-                            'order' => $order, // order id from x axis obj
-                            'value' => $value, // y value
+                            'order' => $subXAxisObject->getOrderId($index), // order id from x axis obj
+                            'has_value' => false, // whether the sort dataset has this x value
+                            'value' => null, // y value from the sort dataset
                         );
                     } // if (!isset ... )
+
+                    if ($isSortDataset) {
+                        $tempXDataObject[$label]['has_value'] = true;
+                        $tempXDataObject[$label]['value'] = $yAxisDataObject->getValue($index);
+                    }
                 } // foreach $subXAxisObject
             } // foreach ($this->_dataDescripters ... )
 
@@ -344,55 +348,68 @@ class ComplexDataset
         return $this->_xAxisDataObject;
     } // function getXAxis
 
+    /**
+     * Find the dataset whose sort type determines the order of the shared x
+     * axis: the last dataset that has a sort type other than 'none'.
+     *
+     * @return object|null the data description and dataset, or null if no
+     *                     dataset has a sort type.
+     */
+    protected function getSortDataDescripterAndDataset() {
+        $sortDataDescripterAndDataset = null;
+        foreach ($this->_dataDescripters as $dataDescripterAndDataset) {
+            if ($dataDescripterAndDataset->data_description->sort_type !== 'none') {
+                $sortDataDescripterAndDataset = $dataDescripterAndDataset;
+            }
+        }
+        return $sortDataDescripterAndDataset;
+    }
+
     // --------------------------------------------------------------
     // sortTempXArray()
     // Given a sort type (value or label, asc or desc) and a temp data object
     // consisting of array of x values, order ids, and y values, return a
     // sorted array of x values.
     //
+    // For a sort by value, x values that the sort dataset does not have are
+    // placed after the ones it does have, in label order.
+    //
     // @return array
     // --------------------------------------------------------------
     protected function sortTempXArray($sort_type, &$tempXDataObject) {
 
-        // arrays are keyed by x value, from x axis obj;
-        $values = array(); // y values
-        $orders = array(); // order id from x axis obj
+        $compareOrder = function ($a, $b) {
+            $result = $a['order'] <=> $b['order'];
+            return $result !== 0 ? $result : strcmp($a['label'], $b['label']);
+        };
 
-        foreach ($tempXDataObject as $key => $vArray) {
-            $values[$key] = $vArray['value'];
-            $orders[$key] = $vArray['order'];
-        }
-
-        // sort the x axis values as specified
         switch ($sort_type) {
             case 'value_asc':
-                array_multisort(
-                    $values,
-                    SORT_ASC,
-                    $tempXDataObject
+            case 'value_desc':
+                $direction = $sort_type === 'value_asc' ? 1 : -1;
+                uasort(
+                    $tempXDataObject,
+                    function ($a, $b) use ($direction, $compareOrder) {
+                        if ($a['has_value'] !== $b['has_value']) {
+                            return $a['has_value'] ? -1 : 1;
+                        }
+                        $result = $direction * ($a['value'] <=> $b['value']);
+                        return $result !== 0 ? $result : $compareOrder($a, $b);
+                    }
                 );
                 break;
-            case 'value_desc':
-                array_multisort(
-                    $values,
-                    SORT_DESC,
-                    $tempXDataObject
+            case 'label_desc':
+                uasort(
+                    $tempXDataObject,
+                    function ($a, $b) use ($compareOrder) {
+                        return $compareOrder($b, $a);
+                    }
                 );
                 break;
             case 'none':
             case 'label_asc':
-                array_multisort(
-                    $orders,
-                    SORT_ASC,
-                    $tempXDataObject
-                );
-                break;
-            case 'label_desc':
-                array_multisort(
-                    $orders,
-                    SORT_DESC,
-                    $tempXDataObject
-                );
+            default:
+                uasort($tempXDataObject, $compareOrder);
                 break;
         } // switch
 
