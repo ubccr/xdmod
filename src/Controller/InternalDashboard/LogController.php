@@ -103,7 +103,7 @@ class LogController extends BaseController
             $params[] = $ident;
         }
 
-        $logLevels = $request->get( 'logLevels');
+        $logLevels = $request->get('logLevels');
         if (isset($logLevels) && is_array($logLevels)) {
             $clauses[] = sprintf(
                 'priority IN (%s)',

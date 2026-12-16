@@ -761,8 +761,8 @@ class WarehouseController extends BaseController
      * @throws Exception if a XDMoD user cannot be found for the currently logged in users username.
      */
     #[MustBeLoggedIn]
-    #[Route('{prefix}warehouse/dimensions', requirements: ['prefix' => '.*'],  methods: ['GET'])]
-    #[Route('/warehouse/dimensions',  methods: ['GET'])]
+    #[Route('{prefix}warehouse/dimensions', requirements: ['prefix' => '.*'], methods: ['GET'])]
+    #[Route('/warehouse/dimensions', methods: ['GET'])]
     public function getDimensions(Request $request): Response
     {
         $user = $this->getXDUser();
@@ -1226,8 +1226,7 @@ class WarehouseController extends BaseController
         string  $startDate,
         string  $endDate,
         string  $action
-    ): Response
-    {
+    ): Response {
         $queryDescripters = Acls::getQueryDescripters($user, $realm);
 
         if (empty($queryDescripters)) {
@@ -1329,8 +1328,7 @@ class WarehouseController extends BaseController
         string  $realm,
         ?int    $jobId,
         string  $actionName
-    ): Response
-    {
+    ): Response {
 
         switch ($action) {
             case 'accounting':
@@ -1587,8 +1585,7 @@ class WarehouseController extends BaseController
         string $tsId,
         int    $nodeId,
         int    $infoId
-    ): Response
-    {
+    ): Response {
 
         if ($infoId != \DataWarehouse\Query\RawQueryTypes::TIMESERIES_METRICS) {
             throw new BadRequestHttpException("Node $infoId is a leaf");
@@ -1623,8 +1620,7 @@ class WarehouseController extends BaseController
         ?int   $jobId,
         string $tsId,
         int    $infoId
-    ): Response
-    {
+    ): Response {
 
         if ($infoId != \DataWarehouse\Query\RawQueryTypes::TIMESERIES_METRICS) {
             throw new BadRequestHttpException("Node $infoId is a leaf");
@@ -1658,8 +1654,7 @@ class WarehouseController extends BaseController
         string $realm,
         ?int   $jobId,
         int    $infoId
-    ): Response
-    {
+    ): Response {
 
 
         switch ($infoId) {
@@ -1704,8 +1699,7 @@ class WarehouseController extends BaseController
         string $realm,
         int    $jobId,
         string $action
-    ): Response
-    {
+    ): Response {
 
         $JobMetaDataClass = "\\DataWarehouse\\Query\\$realm\\JobMetadata";
         $info = new $JobMetaDataClass();
@@ -1959,8 +1953,7 @@ class WarehouseController extends BaseController
         ?string $tsId,
         ?int    $nodeId,
         ?int    $cpuId
-    ): Response
-    {
+    ): Response {
         $infoclass = "\\DataWarehouse\\Query\\$realm\\JobMetadata";
         $info = new $infoclass();
         $results = $info->getJobTimeseriesData($user, $jobId, $tsId, $nodeId, $cpuId);
@@ -2292,8 +2285,7 @@ class WarehouseController extends BaseController
         bool   &$reachedOffset,
         int    &$i,
         int    &$offset
-    ): void
-    {
+    ): void {
         $query = new $queryClass(
             [
                 'start_date' => $startDate,
@@ -2358,8 +2350,7 @@ class WarehouseController extends BaseController
         $params,
         $query,
         $logger
-    ): BatchDataset
-    {
+    ): BatchDataset {
         try {
             $dataset = new BatchDataset(
                 $query,
@@ -2523,11 +2514,11 @@ class WarehouseController extends BaseController
         array  $queryDescripters,
         string $filterKey,
         string $filterValuesStr
-    ): array
-    {
+    ): array {
         if (!in_array($filterKey, array_keys($queryDescripters))) {
             throw new BadRequestHttpException(
-                'Invalid filter key \'' . $filterKey . '\'.', null
+                'Invalid filter key \'' . $filterKey . '\'.',
+                null
             );
         }
         return explode(',', $filterValuesStr);

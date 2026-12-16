@@ -618,7 +618,7 @@ class ReportBuilderController extends BaseController
                 }
 
                 $headers = ['Content-Type' => 'image/png'];
-                return new Response($blob, 200,  $headers);
+                return new Response($blob, 200, $headers);
             } else {
                 $this->logger->error('An error occurred generating the report image.');
             }

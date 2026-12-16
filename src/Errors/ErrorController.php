@@ -71,5 +71,4 @@ class ErrorController extends \Symfony\Component\HttpKernel\Controller\ErrorCont
 
         return new JsonResponse(buildError($exception), $httpCode, $headers);
     }
-
 }

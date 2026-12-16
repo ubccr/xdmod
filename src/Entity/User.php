@@ -42,8 +42,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         string  $username,
         array   $roles,
         int     $userId,
-        ?string $password)
-    {
+        ?string $password
+    ) {
         $this->username = $username;
         $this->xdRoles = $roles;
         $this->userId = $userId;

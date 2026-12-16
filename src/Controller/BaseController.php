@@ -97,13 +97,12 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory,
-                $default,
+        $default,
         int     $filterId,
-                $filterOptions,
+        $filterOptions,
         string  $expectedValueType,
         bool    $compressWhitespace = true
-    )
-    {
+    ) {
         // If the parameter was not present, throw an exception if it was
         // mandatory and return the default if it was not.
         // Attempt to extract the parameter value from the request.
@@ -174,9 +173,8 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null
-    )
-    {
+        $default = null
+    ) {
         return $this->getParam(
             $request,
             $name,
@@ -216,9 +214,8 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null
-    )
-    {
+        $default = null
+    ) {
         return $this->getParam(
             $request,
             $name,
@@ -256,11 +253,10 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null,
+        $default = null,
         string  $pattern = null,
         bool    $compressWhitespace = true
-    )
-    {
+    ) {
         if (!isset($pattern)) {
             return $this->getParam(
                 $request,
@@ -330,9 +326,8 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null
-    )
-    {
+        $default = null
+    ) {
         return $this->getParam(
             $request,
             $name,
@@ -397,9 +392,8 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null
-    )
-    {
+        $default = null
+    ) {
         return $this->getParam(
             $request,
             $name,
@@ -444,9 +438,8 @@ class BaseController extends AbstractController
         Request $request,
         string  $name,
         bool    $mandatory = false,
-                $default = null
-    )
-    {
+        $default = null
+    ) {
         return $this->getParam(
             $request,
             $name,

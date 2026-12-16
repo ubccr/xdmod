@@ -186,7 +186,6 @@ class SummaryController extends BaseController
             $user = XDUser::getUserByUserName($user->getUserIdentifier());
         }
 
-        $debugLevel = abs($this->getIntParam($request, 'debug_level', false, 0));
         $startDate = $this->getStringParam($request, 'start_date', true);
         $endDate = $this->getStringParam($request, 'end_date', true);
         $aggregationUnit = lcfirst($this->getStringParam($request, 'aggregation_unit', false, 'auto'));
@@ -266,7 +265,7 @@ class SummaryController extends BaseController
             $queryStore = new \UserStorage($user, 'queries_store');
             $queries = $queryStore->get();
 
-            if ($queries != NULL) {
+            if ($queries != null) {
                 foreach ($queries as $i => $query) {
                     if (isset($query['config'])) {
 
