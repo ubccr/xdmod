@@ -14,11 +14,11 @@ test.describe('Mocha Tests', async() => {
                 await page.reload();
                 await page.waitForLoadState();
                 const numOfPasses = await page.locator(selectors.passes).textContent();
-                await expect(numOfPasses).toEqual('18');
+                await expect(numOfPasses).toEqual('20');
                 const numOfFails = await page.locator(selectors.fails).textContent();
                 await expect(numOfFails).toEqual('0');
                 const duration = Number(await page.locator(selectors.time).textContent());
-                const percentage = Number(numOfPasses)/18;
+                const percentage = Number(numOfPasses)/20;
                 const num = i + 1;
                 total += duration;
                 values += 'Num: ' + num + ' | Time: ' + duration + ' | Percentage: ' + percentage + '\n';
@@ -37,7 +37,7 @@ test.describe('Mocha Tests', async() => {
         }
         await test.step('Code blocks hidden', async() => {
             const blocks = await page.$$(selectors.codeBlocks);
-            await expect(blocks.length).toEqual(18);
+            await expect(blocks.length).toEqual(20);
         });
         fs.writeFileSync(fileName, (Date() + '\n' + values));
         fs.appendFileSync(fileName, ('\nAverage Duration: ' + total/20 + '\n'));
@@ -46,6 +46,8 @@ test.describe('Mocha Tests', async() => {
         const changeStack = [
             'empty config',
             'baseParams',
+            'initialState',
+            'initialState with a committed change',
             'add some changes',
             'linear push pop',
             'save state'

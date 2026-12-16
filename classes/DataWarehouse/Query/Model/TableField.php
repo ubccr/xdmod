@@ -10,21 +10,11 @@ class TableField extends Field
         $aliasname = ''
     ) {
         $this->_table = $table;
-        parent::__construct($fieldname, $aliasname==''?$fieldname:$aliasname);
+        parent::__construct($table->getAlias() . '.' . $fieldname, $aliasname==''?$fieldname:$aliasname);
     }
 
-    public function getQualifiedName($show_alias = false)
+    public function getFieldIdentifier()
     {
-        $ret = $this->_table->getAlias().'.'.$this->getDefinition();
-
-        if ($show_alias == true) {
-            $ret .= " as '".($this->getAlias()==''?$this->getDefinition():$this->getAlias())."'";
-        }
-        return $ret;
-    }
-
-    public function __toString()
-    {
-        return $this->_table->getAlias().'.'.$this->getDefinition();
+        return "{$this->getDefinition()}";
     }
 }
