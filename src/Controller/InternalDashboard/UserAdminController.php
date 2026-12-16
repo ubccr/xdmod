@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CCR\Controller\InternalDashboard;
 
+use CCR\Configuration\IniConfiguration;
 use CCR\Controller\BaseController;
 use CCR\DB;
 use CCR\Helper\PasswordResetService;
@@ -42,10 +43,10 @@ class UserAdminController extends BaseController
         LoggerInterface $logger,
         Environment $twig,
         Tokens $tokenHelper,
-        ContainerBagInterface $parameters,
+        IniConfiguration $portalSettings,
         PasswordResetService $passwordResetService
     ) {
-        parent::__construct($logger, $twig, $tokenHelper, $parameters);
+        parent::__construct($logger, $twig, $tokenHelper, $portalSettings);
         $this->passwordResetService = $passwordResetService;
     }
 
@@ -929,8 +930,8 @@ class UserAdminController extends BaseController
      */
     private function generateNewUserEmail(\XDUser $newUser): array
     {
-        $pageTitle = \xd_utilities\getConfiguration('general', 'title');
-        $siteAddress = \xd_utilities\getConfigurationUrlBase('general', 'site_address');
+        $pageTitle = $this->portalSettings->getConfigurationOption('general', 'title');
+        $siteAddress = $this->portalSettings->getConfigurationOption('general', 'site_address');
         $userName = $newUser->getUsername();
         $rid = $newUser->generateRID();
 

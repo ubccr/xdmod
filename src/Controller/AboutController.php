@@ -56,11 +56,11 @@ class AboutController extends BaseController
     public function federated(): Response
     {
         $parameters = [];
-        $federatedRole = $this->getConfigValue('federated', 'role');
+        $federatedRole = $this->portalSettings->getConfigurationOption('federated', 'role');
         $parameters['federated_role'] = $federatedRole;
 
         if ($federatedRole === 'instance') {
-            $parameters['hub_url'] = $this->getConfigValue('federated', 'huburl');
+            $parameters['hub_url'] =$this->portalSettings->getConfigurationOption('federated', 'huburl');
         } elseif ($federatedRole === 'hub') {
             $db = DB::factory('datawarehouse');
             $instanceResults = $db->query('SELECT * FROM federation_instances;');
@@ -104,8 +104,8 @@ class AboutController extends BaseController
     #[Route('/about/roadmap.html', methods: ["GET"])]
     public function roadmap(): Response
     {
-        $header = $this->getConfigValue('roadmap', 'header');
-        $url = $this->getConfigValue('roadmap', 'url');
+        $header = $this->portalSettings->getConfigurationOption('roadmap', 'header');
+        $url = $this->portalSettings->getConfigurationOption('roadmap', 'url');
         return $this->render('twig/about/roadmap.html.twig', [
             'header' => $header,
             'url' => $url

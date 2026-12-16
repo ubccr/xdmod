@@ -30,6 +30,11 @@ if ($file === null) {
     throw new RuntimeException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
 }
 
+// Use Symfony's standard runtime for the standalone console so Dotenv supplies
+// its default environment. Honor an explicitly selected runtime.
+$_SERVER['APP_RUNTIME'] ??= $_ENV['APP_RUNTIME']
+    ?? \Symfony\Component\Runtime\SymfonyRuntime::class;
+
 require_once $file;
 
 return function (array $context) {
