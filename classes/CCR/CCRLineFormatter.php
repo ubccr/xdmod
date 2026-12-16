@@ -52,6 +52,8 @@ class CCRLineFormatter extends LineFormatter
 
         $output = $this->format;
 
+        $vars['level_name'] = strtolower($vars['level_name']);
+
         foreach ($vars['extra'] as $var => $val) {
             if (false !== strpos($output, '%extra.'.$var.'%')) {
                 $output = str_replace('%extra.'.$var.'%', $this->stringify($val), $output);
