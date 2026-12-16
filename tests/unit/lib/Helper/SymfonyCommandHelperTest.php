@@ -2,6 +2,7 @@
 
 namespace UnitTests\Helper;
 
+use CCR\Helper\Exception\NonZeroStatusCodeException;
 use CCR\Helper\SymfonyCommandHelper;
 use PHPUnit\Framework\TestCase;
 
@@ -11,6 +12,14 @@ use PHPUnit\Framework\TestCase;
  */
 class SymfonyCommandHelperTest extends TestCase
 {
+
+    public function testFailedCommandIncludesSymfonyErrorInExceptionMessage(): void
+    {
+        $this->expectException(NonZeroStatusCodeException::class);
+        $this->expectExceptionMessage('Command "xdmod:nonexistent-command" is not defined.');
+
+        (new SymfonyCommandHelper())->executeCommand('xdmod:nonexistent-command');
+    }
 
     /**
      * Main test for executing various Symfony commands and checking the generated output (stdout) against what's

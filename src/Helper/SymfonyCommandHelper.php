@@ -60,7 +60,12 @@ readonly class SymfonyCommandHelper
 
             $commandOutput = $output->fetch();
             if ($statusCode !== 0) {
-                throw new NonZeroStatusCodeException($commandOutput, 'Error Running Symfony Command');
+                $message = 'Error Running Symfony Command';
+                $details = trim($commandOutput);
+                if ($details !== '') {
+                    $message .= PHP_EOL . $details;
+                }
+                throw new NonZeroStatusCodeException($commandOutput, $message);
             }
 
             return $commandOutput;
