@@ -403,13 +403,42 @@ class MySQLHelper
     }
 
     /**
+     * Detect the hostname of the XDMoD instance as seen by the database.
+     *
+     * @param string $host MySQL server host name.
+     * @param int $port MySQL server port number.
+     * @param string $username MySQL username.
+     * @param string $password MySQL password.
+     * @return string $hostname the hostname as reported by the database
+     *                          quoted and ready to use in an SQL statement.
+     */
+    private static function detectHostname(
+        $host,
+        $port,
+        $username,
+        $password
+    ) {
+        $stmt = "SELECT QUOTE(SUBSTRING_INDEX(USER(), '@', -1))";
+
+        $result = static::staticExecuteStatement(
+            $host,
+            $port,
+            $username,
+            $password,
+            '',
+            $stmt
+        );
+
+        return $result[0];
+    }
+
+    /**
      * Grant all privileges to a MySQL user.
      *
      * @param string $host MySQL server host name.
      * @param int $port MySQL server port number.
      * @param string $username MySQL username.
      * @param string $password MySQL password.
-     * @param string $localHost Host that the user will connect from.
      * @param string $dbUsername User granting privileges to.
      * @param string $dbPassword User password.
      */
@@ -418,10 +447,11 @@ class MySQLHelper
         $port,
         $username,
         $password,
-        $localHost,
         $dbUsername,
         $dbPassword
     ) {
+        $quotedHostname = static::detectHostname($host, $port, $username, $password);
+
         /**
          *  The privileges are listed out instead of ALL so that the user
          *  created cannot administrate users or database tasks.
@@ -432,7 +462,7 @@ class MySQLHelper
             . " CREATE ROUTINE, ALTER ROUTINE, EVENT, RELOAD, FILE,"
             . " CREATE TABLESPACE, PROCESS, REFERENCES,"
             . " LOCK TABLES"
-            . " ON *.* TO '$dbUsername'@'$localHost'"
+            . " ON *.* TO '$dbUsername'@$quotedHostname"
             . " IDENTIFIED BY '$dbPassword';FLUSH PRIVILEGES;";
 
         static::staticExecuteStatement(
@@ -453,7 +483,6 @@ class MySQLHelper
      * @param string $username MySQL username.
      * @param string $password MySQL password.
      * @param string $dbName Database name.
-     * @param string $localHost Host that the user will connect from.
      * @param string $dbUsername User granting privileges to.
      * @param string $dbPassword User password.
      */
@@ -463,11 +492,12 @@ class MySQLHelper
         $username,
         $password,
         $dbName,
-        $localHost,
         $dbUsername,
         $dbPassword
     ) {
-        $stmt = "GRANT ALL ON $dbName.* TO '$dbUsername'@'$localHost'"
+        $quotedHostname = static::detectHostname($host, $port, $username, $password);
+
+        $stmt = "GRANT ALL ON $dbName.* TO '$dbUsername'@$quotedHostname"
             . " IDENTIFIED BY '$dbPassword'";
 
         static::staticExecuteStatement(
