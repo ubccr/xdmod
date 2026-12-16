@@ -676,16 +676,15 @@ class TimeseriesChart extends AggregateChart
                                 $yAxis['showgrid'] = $yAxisCount > 1 ? false : true;
                                 $xAxis['domain'] = array($xAxisBottomBoundStart, $xAxisTopBoundStart);
 
-                                $xAxis['tickmode'] = $this->_chart['layout']['xaxis']['tickmode'];
-                                $xAxis['tick0'] = $this->_chart['layout']['xaxis']['tick0'];
-                                $xAxis['dtick'] = $this->_chart['layout']['xaxis']['dtick'];
-                                $xAxis['type'] = $this->_chart['layout']['xaxis']['type'];
-
+                                // $xAxis is the date axis and already has its
+                                // type and tick settings. Do not copy them from
+                                // layout.xaxis: once the first value axis has
+                                // been swapped, layout.xaxis holds that value
+                                // axis, not the date axis.
                                 $this->_chart['layout'][$xAxisName] = $yAxis;
                                 $this->_chart['layout']['yaxis'] = $xAxis;
                                 $swapXYDone = true;
                             }
-                            $this->_chart['layout']['xaxis']['type'] = $yAxis['type'];
                             if ($yAxisIndex > 0) {
                                 unset($this->_chart['layout']["{$yAxisName}"]);
                             }
