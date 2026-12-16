@@ -674,8 +674,6 @@ class MetricExplorerController extends BaseController
         $user = $this->getXDUser();
 
         try {
-            $requestedFormat = $this->getStringParam($request, 'format');
-            $format = DataWarehouse\ExportBuilder::validateFormat($requestedFormat, 'jsonstore', ['jsonstore']);
             $dataSetId = $this->getStringParam($request, 'datasetId', true);
             $datapoint = $this->getStringParam($request, 'datapoint', true);
             $requestedStartDate = $this->getDateFromISO8601Param($request, 'start_date', true);
@@ -760,99 +758,95 @@ class MetricExplorerController extends BaseController
                 $data_description->metric
             );
 
-            if ($format === 'jsonstore') {
+            $query_classname = '\\DataWarehouse\\Query\\' . $data_description->realm . '\\RawData';
 
-                $query_classname = '\\DataWarehouse\\Query\\' . $data_description->realm . '\\RawData';
+            $query = new $query_classname(
+                $data_description->realm,
+                'day',
+                $startDate,
+                $endDate,
+                null,
+                $data_description->metric,
+                []
+            );
 
-                $query = new $query_classname(
+            $groupedRoleParameters = [];
+            foreach ($globalFilters->data as $global_filter) {
+                if ($global_filter->checked == 1) {
+                    if (
+                        !isset(
+                            $groupedRoleParameters[$global_filter->dimension_id]
+                        )
+                    ) {
+                        $groupedRoleParameters[$global_filter->dimension_id]
+                            = [];
+                    }
+
+                    $groupedRoleParameters[$global_filter->dimension_id][]
+                        = $global_filter->value_id;
+                }
+            }
+
+            $query->setMultipleRoleParameters($user->getAllRoles(), $user);
+
+            $query->setRoleParameters($groupedRoleParameters);
+
+            $query->setFilters($data_description->filters);
+
+            $dataset = new $dataset_classname($query);
+
+            $limit = null;
+            $limitParam = $this->getStringParam($request, 'limit');
+            if (!empty($limitParam)) {
+                try {
+                    $limit = $this->getIntParam($request, 'limit');
+                    if ($limit < 0) {
+                        $limit = null;
+                    }
+                } catch (Exception $e) {
+                    // NOOP
+                }
+            }
+
+            $offset = 0;
+            $offsetParam = $this->getStringParam($request, 'start');
+            if (!empty($offsetParam)) {
+                try {
+                    $offset = intval($offsetParam);
+                } catch (Exception $e) {
+                    // NOOP
+                }
+            }
+            $offset = max($offset, 0);
+            $totalCount = $dataset->getTotalPossibleCount();
+
+            $ret = array();
+
+            // As a small optimization only compute the total count the first time (ie when the offset is 0)
+            if ($offset === null or $offset == 0) {
+                $privquery = new $query_classname(
                     $data_description->realm,
                     'day',
                     $startDate,
                     $endDate,
                     null,
                     $data_description->metric,
-                    []
+                    array()
                 );
+                $privquery->setRoleParameters($groupedRoleParameters);
+                $privquery->setFilters($data_description->filters);
 
-                $groupedRoleParameters = [];
-                foreach ($globalFilters->data as $global_filter) {
-                    if ($global_filter->checked == 1) {
-                        if (
-                            !isset(
-                                $groupedRoleParameters[$global_filter->dimension_id]
-                            )
-                        ) {
-                            $groupedRoleParameters[$global_filter->dimension_id]
-                                = [];
-                        }
-
-                        $groupedRoleParameters[$global_filter->dimension_id][]
-                            = $global_filter->value_id;
-                    }
-                }
-
-                $query->setMultipleRoleParameters($user->getAllRoles(), $user);
-
-                $query->setRoleParameters($groupedRoleParameters);
-
-                $query->setFilters($data_description->filters);
-
-                $dataset = new $dataset_classname($query);
-
-                $limit = null;
-                $limitParam = $this->getStringParam($request, 'limit');
-                if (!empty($limitParam)) {
-                    try {
-                        $limit = $this->getIntParam($request, 'limit');
-                        if ($limit < 0) {
-                            $limit = null;
-                        }
-                    } catch (Exception $e) {
-                        // NOOP
-                    }
-                }
-
-                $offset = 0;
-                $offsetParam = $this->getStringParam($request, 'start');
-                if (!empty($offsetParam)) {
-                    try {
-                        $offset = intval($offsetParam);
-                    } catch (Exception $e) {
-                        // NOOP
-                    }
-                }
-                $offset = max($offset, 0);
-                $totalCount = $dataset->getTotalPossibleCount();
-
-                $ret = array();
-
-                // As a small optimization only compute the total count the first time (ie when the offset is 0)
-                if ($offset === null or $offset == 0) {
-                    $privquery = new $query_classname(
-                        $data_description->realm,
-                        'day',
-                        $startDate,
-                        $endDate,
-                        null,
-                        $data_description->metric,
-                        array()
-                    );
-                    $privquery->setRoleParameters($groupedRoleParameters);
-                    $privquery->setFilters($data_description->filters);
-
-                    $privdataset = new $dataset_classname($privquery);
-
-                    $ret['totalAvailable'] = $privdataset->getTotalPossibleCount();
-                }
-                // This is so that the behavior of this endpoint matches get_rawdata.php
-                if ($offsetParam === null && !empty($limit)) {
-                    $offset = null;
-                }
-                $ret['data'] = $dataset->getResults($limit, $offset, false, false, null, null, $this->logger);
-                $ret['totalCount'] = $totalCount;
-
-                return $this->json($ret);
+                $privdataset = new $dataset_classname($privquery);
+                $ret['totalAvailable'] = $privdataset->getTotalPossibleCount();
             }
+            // This is so that the behavior of this endpoint matches get_rawdata.php
+            if ($offsetParam === null && !empty($limit)) {
+                $offset = null;
+            }
+            $ret['data'] = $dataset->getResults($limit, $offset,false, false, null, null, $this->logger);
+            $ret['totalCount'] = $totalCount;
+
+            return $this->json($ret);
         } catch (SessionExpiredException $see) {
             // TODO: Refactor generic catch block below to handle specific exceptions,
             //       which would allow this block to be removed.
