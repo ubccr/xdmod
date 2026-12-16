@@ -23,6 +23,11 @@ services:
     legacy_code:
         namespace: CCR\
         resource: ../classes/CCR/
+    ccr.ccr_line_formatter:
+        class: CCR\CCRLineFormatter
+        arguments:
+            $format: "%%datetime%% [%%level_name%%] %%message%% %%context%% %%extra%%\n"
+            $dateFormat: "Y-m-d H:i:s"
     CCR\EventListeners\RouteBasedExceptionListener:
         tags:
             - { name: kernel.event_listener, event: kernel.exception }

@@ -6,6 +6,7 @@ monolog:
             type: stream
             path: '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%'
             level: '%xdmod.log_level%'
+            formatter: ccr.ccr_line_formatter
             channels: ['!event', '!deprecation']
         console:
             type: console
@@ -58,6 +59,7 @@ when@prod:
                 type: stream
                 path: '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%'
                 level: '%xdmod.log_level%'
+                formatter: ccr.ccr_line_formatter
             console:
                 # This prevents the the replacement of `{variable}` from the context in the final log message.
                 # Prevents things like Log4Shell.
