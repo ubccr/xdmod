@@ -4,47 +4,27 @@ declare(strict_types=1);
 
 namespace CCR\Controller;
 
-use Authentication\SAML\XDSamlAuthentication;
 use CCR\DB;
 use Exception;
 use Models\Realm;
 use Models\Services\Acls;
 use Models\Services\Realms;
 use OpenXdmod\Assets;
+use Psr\Log\LoggerInterface;
+use SimpleSAML\Auth\Source;
+use SimpleSAML\Metadata\MetaDataStorageHandler;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use xd_security\SessionSingleton;
+use Symfony\Component\Security\Core\Security;
+use Twig\Environment;
 use XDUser;
 
 class HomeController extends BaseController
 {
-    const REQUIRED_SAML_SETTINGS = [
-        'idp' => [
-            'entityId',
-            'singleSignOnService' => [
-                'url',
-                'binding'
-            ],
-            'singleLogoutService' => [
-                'url',
-                'binding'
-            ]
-        ],
-        'sp' => [
-            'entityId',
-            'assertionConsumerService' => [
-                'url',
-                'binding'
-            ],
-            'singleLogoutService' => [
-                'url',
-                'binding'
-            ]
-        ]
-    ];
-
     /**
      * This route serves XDMoD
      *
@@ -56,25 +36,10 @@ class HomeController extends BaseController
     #[Route('/', name: 'xdmod_home', methods: ['GET', 'OPTIONS'])]
     public function index(Request $request): Response
     {
-
-        if ($request->getMethod() === 'OPTIONS') {
-            // We don't need to send anything back for a CORS pre-flight
-            return new Response();
-        }
-
         $session = $request->getSession();
-        $returnTo = $session->get('_security.main.target_path');
-        if (!empty($returnTo)) {
-            $returnTo = urldecode($returnTo);
-            $url = $this->generateUrl('xdmod_home');
-            $this->logger->warning('redirecting to', ["$returnTo"]);
-            $session->set('_security.main.target_path', null);
-            $response = new RedirectResponse("$returnTo");
-            return $response;
-        }
 
-        $user = $this->getXDUser($session);
-        $userLoggedIn = $session->has('xdUser') && !$user->isPublicUser();
+        $user = $this->getXDUser();
+        $userLoggedIn = !$user->isPublicUser();
 
         $realms = array_reduce(Realms::getRealms(), function ($carry, Realm $item) {
             $carry [] = $item->getName();
@@ -83,14 +48,45 @@ class HomeController extends BaseController
 
         $features = $this->getFeatures();
 
-        $isSSOConfigured = false;
+        $ssoSources = Source::getSources();
+        $isSSOConfigured = !empty($ssoSources);
         $ssoLoginLink = [];
+        $ssoAuthSource = false;
         try {
-            $auth = new XDSamlAuthentication();
-            $isSSOConfigured = $auth->isSamlConfigured();
-            $ssoLoginLink = $auth->getLoginLink();
-        } catch (\Exception $e) {
-            $this->logger->error($e->getMessage(), [$e]);
+            $portalSettingsSSOAuthSource = \xd_utilities\getConfiguration('authentication', 'source');
+        } catch (Exception $e) {
+            $portalSettingsSSOAuthSource = null;
+        }
+
+        if (empty($portalSettingsSSOAuthSource) && $isSSOConfigured) {
+            // This is the current behavior in XDMoD <= 11.5
+            // probably need to discuss
+            $ssoAuthSource = $ssoSources[0];
+            // From the old XDSamlAuthentication's getLoginLink()
+            $idp = MetaDataStorageHandler::getMetadataHandler()->getMetaData(
+                Source::getById($ssoAuthSource)->getMetadata()->toArray()['idp'],
+                'saml20-idp-remote'
+            );
+
+            if (!empty($idp['OrganizationDisplayName'])) {
+                $orgDisplay = $idp['OrganizationDisplayName'];
+            } else {
+                $orgDisplay = array(
+                    'en' => 'Single Sign On'
+                );
+            }
+
+            if (!empty($idp['icon'])) {
+                $icon = $idp['icon'];
+            } else {
+                $icon = "";
+            }
+
+            $ssoLoginLink = array(
+                'organization' => $orgDisplay,
+                'icon' => $icon
+            );
+            $request->getSession()->set('ssoAuthSource', $ssoAuthSource);
         }
 
         try {
@@ -108,11 +104,12 @@ class HomeController extends BaseController
             ];
         }
 
-        $jupyterHubURL = '';
         try {
             $jupyterHubURL = $this->portalSettings->getConfigurationOption('jupyterhub', 'url');
+            $jupyterIsEnabled = true;
         } catch (Exception) {
-
+            $jupyterHubURL = '';
+            $jupyterIsEnabled = false;
         }
 
         $ssoDirectLink = false;
@@ -128,7 +125,6 @@ class HomeController extends BaseController
         } catch (Exception) {
 
         }
-
 
         $params = [
             'user_logged_in' => $userLoggedIn,
@@ -163,14 +159,14 @@ class HomeController extends BaseController
             'raw_data_realms' => json_encode($this->getRawDataRealms($user)),
             'use_center_logo' => false,
             'asset_paths' => Assets::generateAssetTags('portal'),
-            'profile_editor_init_flag' => $this->getProfileEditorInitFlag($user),
+            'profile_editor_init_flag' => $this->getProfileEditorInitFlag($session, $user),
             'no_script_message' => $this->getNoScriptMessage('XDMoD requires JavaScript, which is currently disabled in your browser.'),
             'org_name' => ORGANIZATION_NAME,
             'is_sso_configured' => $isSSOConfigured,
             'sso_login_link' => json_encode($ssoLoginLink),
             'sso_show_local_login' => $ssoShowLocalLogin,
             'sso_direct_link' => $ssoDirectLink,
-            'is_jupyter_configured' => !empty($jupyterHubURL),
+            'is_jupyter_configured' => $jupyterIsEnabled,
             'jupyter_hub_url' => $jupyterHubURL,
             'error_codes' => \XDError::getErrorCodes()
         ];
@@ -242,22 +238,20 @@ class HomeController extends BaseController
         return null;
     }
 
-    private function getProfileEditorInitFlag(XDUser $user)
+    private function getProfileEditorInitFlag(Session $session, XDUser $xdUser)
     {
         $profile_editor_init_flag = '';
-        $usersFirstLogin = ($user->getCreationTimestamp() == $user->getUpdateTimestamp() && !$user->isPublicUser());
+        $usersFirstLogin = ($xdUser->getCreationTimestamp() == $xdUser->getUpdateTimestamp() && !$xdUser->isPublicUser());
 
         // If the user logging in is an XSEDE/Single Sign On user, they may or may not have
         // an e-mail address set. The logic below assists in presenting the Profile Editor
         // with the appropriate (initial) view
-        $userEmail = $user->getEmailAddress();
+        $userEmail = $xdUser->getEmailAddress();
         $userEmailSpecified = ($userEmail != NO_EMAIL_ADDRESS_SET && !empty($userEmail));
-        if ($user->isSSOUser() === true || $usersFirstLogin) {
+        if ($xdUser->isSSOUser() === true || $usersFirstLogin) {
 
-            // NOTE: $_SESSION['suppress_profile_autoload'] will be set only upon update of the user's profile (see respective REST call)
-            $session = SessionSingleton::getSession();
             $suppressProfileAutoload = $session->get('suppress_profile_autoload');
-            if ($usersFirstLogin && $userEmailSpecified && (!isset($suppressProfileAutoload) && $user->getUserType() != 50)) {
+            if ($usersFirstLogin && $userEmailSpecified && (!isset($suppressProfileAutoload) && $xdUser->getUserType() != 50)) {
                 // If the user is logging in for the first time and does have an e-mail address set
                 // (due to it being specified in the XDcDB), welcome the user and inform them they
                 // have an opportunity to update their e-mail address.
@@ -302,57 +296,4 @@ class HomeController extends BaseController
 
         return $message;
     }
-
-    /**
-     * SSO is considered setup
-     * @return bool
-     */
-    private function isSSOSetup(array $ssoSettings): bool
-    {
-        return $this->validate(
-            self::REQUIRED_SAML_SETTINGS,
-            $ssoSettings
-        );
-    }
-
-    /**
-     * Validates the provided $settings against the $required structure. This function only validates that
-     * keys are present and have non-empty values.
-     *
-     * @param array $required
-     * @param array $settings
-     * @return bool
-     */
-    private function validate(array $required, array $settings): bool
-    {
-        foreach ($required as $key => $values) {
-            // We need to account for PHP's wonderful dual-index arrays, and since $settings is expected
-            // to be indexed by string we translate the $required indexes to their string counterpart here.
-            if (is_numeric($key) && is_string($values)) {
-                $key = $values;
-            }
-
-            // the following logic goes something like:
-            //   If:
-            //     -     The required key exists in $settings
-            //     - AND The required key is a string
-            //     - AND The value for the given key in $settings is non-empty
-            //  - OR -
-            //   If:
-            //     -     The required key exists in $settings
-            //     - AND the $required values are an array ( aka, we must go deeper )
-            //     - AND and it's value in $settings is non-empty
-            //     - AND the validation of the levels below this one are valid
-            // THEN continue the validation
-            // ELSE it's invalid
-            if (array_key_exists($key, $settings) && is_string($values) && !empty($settings[$key]) ||
-                (array_key_exists($key, $settings) && is_array($values) && !empty($settings[$key]) && $this->validate($values, $settings[$key]))) {
-                continue;
-            }
-            return false;
-        }
-        // If we've gotten this far then the settings must be valid.
-        return true;
-    }
 }
-

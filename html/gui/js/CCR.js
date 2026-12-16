@@ -1046,8 +1046,9 @@ CCR.xdmod.ui.actionLogout = function () {
         Ext.Ajax.request({
             url: '/logout',
             method: 'POST',
-            success: function () {
-                location.href = "/";
+            success: function (response) {
+                const data = Ext.decode(response.responseText);
+                location.href = data.redirectTo;
             }
         });
     }
@@ -1055,13 +1056,7 @@ CCR.xdmod.ui.actionLogout = function () {
 
 CCR.xdmod.ui.stopImpersonation = function() {
     XDMoD.TrackEvent('Portal', 'Exiting Impersonation');
-    Ext.Ajax.request({
-        url: '/' + '?_switch_user=_exit',
-        method: 'GET',
-        success: function () {
-            location.reload();
-        }
-    });
+    location.href = CCR.xdmod.ui.exitImpersonationURL;
 }
 
 

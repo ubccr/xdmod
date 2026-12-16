@@ -9,7 +9,6 @@ use CCR\Controller\BaseController;
 use CCR\DB;
 use CCR\Helper\PasswordResetService;
 use CCR\MailWrapper;
-use CCR\Security\Helpers\Tokens;
 use Exception;
 use Models\Acl;
 use Models\Services\Acls;
@@ -42,11 +41,10 @@ class UserAdminController extends BaseController
     public function __construct(
         LoggerInterface $logger,
         Environment $twig,
-        Tokens $tokenHelper,
         IniConfiguration $portalSettings,
         PasswordResetService $passwordResetService
     ) {
-        parent::__construct($logger, $twig, $tokenHelper, $portalSettings);
+        parent::__construct($logger, $twig, $portalSettings);
         $this->passwordResetService = $passwordResetService;
     }
 
@@ -59,7 +57,6 @@ class UserAdminController extends BaseController
     #[Route('/controllers/user_admin.php')]
     public function index(Request $request): Response
     {
-
         $operation = $this->getStringParam($request, 'operation');
         if (empty($operation)) {
             return $this->json(buildError('operation_not_defined'));
@@ -347,7 +344,7 @@ class UserAdminController extends BaseController
     #[Route('{prefix}internal_dashboard/users/update', requirements: ['prefix' => '.*'], methods: ['POST'])]
     public function updateUser(Request $request): Response
     {
-        $currentUser = $this->getXDUser($request->getSession());
+        $currentUser = $this->getXDUser();
 
         $userId = intval($this->getStringParam($request, 'uid', true, null, RESTRICTION_UID));
         $userToUpdate = \XDUser::getUserByID($userId);
@@ -742,8 +739,7 @@ class UserAdminController extends BaseController
     #[Route('{prefix}internal_dashboard/users/delete', requirements: ['prefix' => '.*'], methods: ['POST'])]
     public function deleteUser(Request $request): Response
     {
-        $requestingUser = $this->getXDUser($request->getSession());
-
+        $requestingUser = $this->getXDUser();
         $userId = $this->getStringParam($request, 'uid', true, null, RESTRICTION_UID);
         $targetUser = XDUser::getUserByID($userId);
         if (!isset($targetUser)) {
@@ -806,7 +802,7 @@ class UserAdminController extends BaseController
             $userDetails['email_address'] = '';
         }
 
-        $userDetails['assigned_user_id'] = $selected_user->getPersonID(true);
+        $userDetails['assigned_user_id'] = $selected_user->getPersonID();
 
         $userDetails['institution'] = $selected_user->getOrganizationID();
 

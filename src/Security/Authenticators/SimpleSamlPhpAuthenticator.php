@@ -4,10 +4,12 @@ namespace CCR\Security\Authenticators;
 
 use CCR\Configuration\IniConfiguration;
 use CCR\Entity\User;
-use Authentication\SAML\XDSamlAuthentication;
 use Configuration\Configuration;
 use Models\Services\Organizations;
 use Psr\Log\LoggerInterface;
+use SimpleSAML\Auth\Source;
+use SimpleSAML\Auth\Simple;
+use SimpleSAML\Session;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,12 +26,9 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 use Symfony\Component\Security\Http\HttpUtils;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
-
-use SimpleSAML\Auth\Source;
-
 use XDUser;
 
-class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements AuthenticatorInterface, AuthenticationEntryPointInterface
+class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements AuthenticatorInterface
 {
     private LoggerInterface $logger;
 
@@ -37,37 +36,24 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
 
     private UrlGeneratorInterface $urlGenerator;
 
-
     private array $sources;
 
     private string $authSourceName;
-    private \SimpleSAML\Auth\Simple $authSource;
 
-    public function __construct(LoggerInterface $logger, HttpUtils $httpUtils, UrlGeneratorInterface $urlGenerator, protected IniConfiguration $portalSettings)
-    {
+    private Simple $authSource;
+
+    public function __construct(
+        LoggerInterface $logger,
+        HttpUtils $httpUtils,
+        UrlGeneratorInterface $urlGenerator,
+        protected IniConfiguration $portalSettings
+    ) {
         $this->logger = $logger;
         $this->httpUtils = $httpUtils;
         $this->urlGenerator = $urlGenerator;
-
         $this->sources = Source::getSources();
         $this->logger->debug('Auth Sources', [$this->sources]);
-        if (!empty($this->sources)) {
-            try {
-                $authSource = $this->portalSettings->getConfigurationOption('authentication', 'source');
-                $this->logger->debug('Found Auth Source', [$authSource]);
-            } catch (\Exception $e) {
-                $authSource = null;
-            }
-            if (!is_null($authSource) && array_search($authSource, $this->sources) !== false) {
-                $this->authSourceName = $authSource;
-                $this->authSource = new \SimpleSAML\Auth\Simple($authSource);
-            } else {
-                $this->authSourceName = $this->sources[0];
-                $this->authSource = new \SimpleSAML\Auth\Simple($this->authSourceName);
-            }
-        }
     }
-
 
     /**
      * Determine whether or not this authenticator supports the provided $request.
@@ -77,39 +63,46 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
      */
     public function supports(Request $request): ?bool
     {
-        // We only allow SSO Auth when the request is a GET for the home page.
-        if (!$request->isMethod('GET') ||
-            !$this->httpUtils->checkRequestPath($request, 'xdmod_home')) {
-            return false;
-        }
-
         $referer = $request->headers->get('Referer');
-        // And if the referer is not empty.
-        if (empty($referer)) {
+
+        if (
+            empty($this->sources)
+            || !$request->isMethod('GET')
+            || !$this->httpUtils->checkRequestPath($request, 'xdmod_home')
+            || empty($referer)
+            || $request->query->has('_switch_user')
+        ) {
             return false;
         }
 
-        $authReferrer = $this->portalSettings->getConfigurationOption('sso', 'auth_referer');
-        $generalSiteAddress = $this->portalSettings->getConfigurationOption('general', 'site_address');
-        if (empty($authReferrer) && !empty($generalSiteAddress)) {
-            $authReferrer = sprintf(
-                '%s/simplesaml/module.php/authoauth2/linkback.php',
-                $generalSiteAddress
-            );
-        }
-        return str_starts_with($referer, $authReferrer);
+        return str_starts_with($referer, $request->getSchemeAndHttpHost());
     }
 
     public function authenticate(Request $request): Passport
     {
+        try {
+            $authSourceName = \xd_utilities\getConfiguration('authentication', 'source');
+        } catch (\Exception $e) {
+            $authSourceName = null;
+        }
+
+        if (array_search($authSourceName, $this->sources)) {
+            $this->authSource = new Simple($authSourceName);
+        } else {
+            $this->authSource = new Simple($this->sources[0]);
+        }
+
         if ($this->authSource->isAuthenticated()) {
             $attributes = $this->authSource->getAttributes();
             $username = $attributes['username'][0];
+            Session::getSessionFromRequest()->cleanup();
+            $session = $request->getSession();
+            $session->save();
             $logger = $this->logger;
             return new SelfValidatingPassport(
                 new UserBadge(
                     $username,
-                    function($userName, $samlAttributes) use ($logger) {
+                    function ($userName, $samlAttributes) use ($logger) {
                         $logger->debug('Loading SimpleSAMLPHP User');
 
                         function getOrganizationId($samlAttrs, $personId)
@@ -122,10 +115,10 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
                             return -1;
                         }
 
-                        $xdmodUserId = \XDUser::userExistsWithUsername($userName);
+                        $xdmodUserId = XDUser::userExistsWithUsername($userName);
                         $logger->debug('XDMoD UserID ', [$xdmodUserId]);
                         if ($xdmodUserId !== INVALID) {
-                            $user = \XDUser::getUserByID($xdmodUserId);
+                            $user = XDUser::getUserByID($xdmodUserId);
                             $user->setSSOAttrs($samlAttributes);
                             return User::fromXDUser($user);
                         }
@@ -146,7 +139,7 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
                         $userOrganization = getOrganizationId($samlAttributes, $personId);
 
                         try {
-                            $newUser = new \XDUser(
+                            $newUser = new XDUser(
                                 $userName,
                                 null,
                                 $emailAddress,
@@ -184,6 +177,9 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
         $this->logger->info('SimpleSAMLPHP Authentication Succeeded!');
+        $user = $token->getUser();
+        $xdUser = XDUser::getUserByUserName($user->getUserIdentifier());
+        $xdUser->postLogin($request);
         return null;
     }
 
@@ -191,10 +187,5 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
     {
         $this->logger->info('SimpleSAMLPHP Authentication Failed!', [$exception]);
         return null;
-    }
-
-    public function start(Request $request, ?AuthenticationException $authException = null): Response
-    {
-        return new RedirectResponse($this->urlGenerator->generate('xdmod_home'));
     }
 }

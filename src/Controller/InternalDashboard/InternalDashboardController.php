@@ -50,7 +50,7 @@ class InternalDashboardController extends BaseController
     #[Route('/internal_dashboard')]
     public function index(Request $request): Response
     {
-        $user = $this->getXDUser($request->getSession());
+        $user = $this->getXDUser();
 
         $parameters = [
             'user' => $user,
@@ -455,28 +455,4 @@ SQL;
 
         return new Response(json_encode($data));
     }
-
-    /**
-     * Code Ported from `html/internal_dashboard/controllers/controller.php`
-     *
-     * TODO: Probable end up removing this function as it doesn't look like it's used.
-     *
-     * @param Request $request
-     * @return Response
-     */
-    private function akrr(Request $request): Response
-    {
-        $data = ['success' => true];
-
-        $startDate = $this->getStringParam($request, 'start_date');
-        $endDate = $this->getStringParam($request, 'end_date');
-
-        $testData = [['x' => [1, 2, 3], 'y' => [5, 2, 1]]];
-
-        $data['response'] = $testData;
-        $data['count'] = count($testData);
-
-        return $this->json($data);
-    }
-
 }

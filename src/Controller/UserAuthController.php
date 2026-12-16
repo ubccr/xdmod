@@ -5,7 +5,6 @@ namespace CCR\Controller;
 
 use CCR\Configuration\IniConfiguration;
 use CCR\Helper\PasswordResetService;
-use CCR\Security\Helpers\Tokens;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,9 +24,9 @@ class UserAuthController extends BaseController
 
     protected PasswordResetService $passwordResetService;
 
-    public function __construct(LoggerInterface $logger, Environment $twig, Tokens $tokenHelper, IniConfiguration $portalSettings, PasswordResetService $passwordResetService)
+    public function __construct(LoggerInterface $logger, Environment $twig, IniConfiguration $portalSettings, PasswordResetService $passwordResetService)
     {
-        parent::__construct($logger, $twig, $tokenHelper, $portalSettings);
+        parent::__construct($logger, $twig, $portalSettings);
         $this->passwordResetService = $passwordResetService;
     }
 
