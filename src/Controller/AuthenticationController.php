@@ -12,7 +12,6 @@ use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\Simple;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -102,8 +101,8 @@ class AuthenticationController extends BaseController
     public function redirectWithJwt(Request $request): Response
     {
         try {
-            $jupyterhub_url = $this->parameters->get('xdmod.portal_settings.jupyterhub.url');
-        } catch (Exception $e) {
+            $jupyterhub_url = $this->portalSettings->getConfigurationOption('jupyterhub', 'url');
+        } catch (Exception) {
             throw new HttpException(501, 'JupyterHub not configured.');
         }
 

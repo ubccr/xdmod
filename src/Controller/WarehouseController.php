@@ -875,7 +875,7 @@ class WarehouseController extends BaseController
 
         // Check whether multiple service providers are supported or not.
         try {
-            $multipleProvidersSupported = $this->parameters->get('xdmod.portal_settings.features.multiple_service_providers') === 'on';
+            $multipleProvidersSupported = $this->portalSettings->getConfigurationOption('features', 'multiple_service_providers') === 'on';
         } catch (Exception $e) {
             $multipleProvidersSupported = false;
         }
@@ -2577,30 +2577,16 @@ class WarehouseController extends BaseController
      * @throws Exception if there is no setting for 'rest_raw_row_limit' in the 'datawarehouse' section of
      * portal_settings.ini.
      */
+    #[MustBeLoggedIn]
     #[Route('/warehouse/raw-data/limit', methods: ['GET'])]
     #[Route('{prefix}warehouse/raw-data/limit', requirements: ['prefix' => '.*'], methods: ['GET'])]
     public function getRawDataLimit(Request $request): JsonResponse
     {
-        $limit = $this->getConfiguredRawDataLimit();
+        $limit = intval($this->portalSettings->getConfigurationOption('datawarehouse', 'rest_raw_row_limit'));
 
         return $this->json([
             'success' => true,
             'data' => $limit
         ]);
-    }
-
-    /**
-     * Get the value configured in the portal settings for the maximum number
-     * of rows that can be returned in a single response from the raw data
-     * endpoint.
-     *
-     * @return int
-     * @throws Exception if the 'datawarehouse' section and/or the
-     *                   'rest_raw_row_limit' option have not been set in the
-     *                   portal configuration.
-     */
-    private function getConfiguredRawDataLimit(): int
-    {
-        return intval($this->parameters->get('xdmod.portal_settings.datawarehouse.rest_raw_row_limit'));
     }
 }

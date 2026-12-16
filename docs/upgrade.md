@@ -120,6 +120,11 @@ version before installing the new XDMoD source package.
     # cd xdmod-{{ page.sw_version }}
     # ./install --prefix=/opt/xdmod-{{ page.sw_version }}
 
+Set ownership and permissions on the new installation's application log directory
+as described in the [source installation guide](install-source.html#create-open-xdmod-user-and-group).
+Then apply the [Symfony cache directory permissions](install-source.html#set-symfony-cache-directory-permissions)
+before running XDMoD commands or having Apache serve the new installation.
+
 If you have installed any of the optional modules for Open XDMoD, download,
 extract, and install their source packages, too. The upgrade guides for
 each of the optional modules are linked below; these each contain a link to

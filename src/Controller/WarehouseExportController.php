@@ -2,6 +2,7 @@
 
 namespace CCR\Controller;
 
+use CCR\Configuration\IniConfiguration;
 use CCR\DB;
 use CCR\Security\Attributes\MustBeLoggedIn;
 use DataWarehouse\Data\RawStatisticsConfiguration;
@@ -50,10 +51,9 @@ class WarehouseExportController extends BaseController
     /**
      * @throws Exception if unable to instantiate the logger.
      */
-    public function __construct(LoggerInterface $logger, Environment $twig, ContainerBagInterface $parameters)
+    public function __construct(LoggerInterface $logger, Environment $twig, IniConfiguration $portalSettings)
     {
-        parent::__construct($logger, $twig, $parameters);
-
+        parent::__construct($logger, $twig, $portalSettings);
         $this->realmManager = new RealmManager();
         $this->queryHandler = new QueryHandler($this->logger);
     }

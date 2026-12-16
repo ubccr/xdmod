@@ -21,6 +21,7 @@ Requires:      logrotate
 Requires:      perl-Image-ExifTool
 Requires:      jq
 Requires:      nodejs(engine) >= 24.19.0
+Requires(post): acl
 
 %global debug_package %{nil}
 
@@ -56,6 +57,7 @@ DESTDIR=$RPM_BUILD_ROOT ./install \
     --logrotatedconfdir=%{_sysconfdir}/logrotate.d \
     --crondconfdir=%{_sysconfdir}/cron.d
 mkdir -p $RPM_BUILD_ROOT%{xdmod_export_dir}
+mkdir -p "$RPM_BUILD_ROOT%{_datadir}/%{name}/var/cache"
 
 %post
 # Create log files that need to be writable by both Apache and Open XDMoD scripts.
@@ -65,8 +67,24 @@ for file in exceptions.log query.log; do
     chmod 0660 %{_localstatedir}/log/%{name}/$file
 done
 
-# Ensure the var directory is owned by apache so it can be written to.
-chown apache:xdmod %{_datadir}/%{name}/var
+# Symfony creates an environment-specific cache under this directory.
+runtime_dir=%{_datadir}/%{name}/var
+cache_dir="$runtime_dir/cache"
+
+# Give Apache and xdmod traversal access on var so both can reach var/cache.
+# The ACL grants execute only, which is sufficient to traverse a known path.
+setfacl -m u:apache:--x,u:xdmod:--x "$runtime_dir" || exit 1
+
+# Give both accounts read and write access to the cache tree already on disk,
+# including content from before an upgrade. Use X to grant execute on
+# directories and already-executable files, and skip symbolic links with -P.
+setfacl -R -P -m u:apache:rwX,u:xdmod:rwX "$cache_dir" || exit 1
+
+# Set inheritable ACLs on the cache root and every existing subdirectory.
+# This gives both accounts access to newly created cache content, including
+# the new environment cache when general.debug_mode changes.
+find "$cache_dir" -type d \
+    -exec setfacl -m d:u:apache:rwx,d:u:xdmod:rwx {} + || exit 1
 
 if [ "$1" -ge 2 ]; then
     echo "Run xdmod-upgrade to complete the Open XDMoD upgrade process."

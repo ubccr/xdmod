@@ -2,6 +2,10 @@
 
 namespace CCR\Security\Authenticators;
 
+use CCR\Configuration\IniConfiguration;
+use CCR\Entity\User;
+use Configuration\Configuration;
+use Models\Services\Organizations;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\Auth\Source;
 use SimpleSAML\Auth\Simple;
@@ -22,10 +26,6 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 use Symfony\Component\Security\Http\HttpUtils;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
-
-use CCR\Entity\User;
-use Configuration\Configuration;
-use Models\Services\Organizations;
 use XDUser;
 
 class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements AuthenticatorInterface
@@ -42,14 +42,15 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
 
     private Simple $authSource;
 
-    private ContainerBagInterface $parameters;
-
-    public function __construct(LoggerInterface $logger, HttpUtils $httpUtils, UrlGeneratorInterface $urlGenerator, ContainerBagInterface $parameters)
-    {
+    public function __construct(
+        LoggerInterface $logger,
+        HttpUtils $httpUtils,
+        UrlGeneratorInterface $urlGenerator,
+        protected IniConfiguration $portalSettings
+    ) {
         $this->logger = $logger;
         $this->httpUtils = $httpUtils;
         $this->urlGenerator = $urlGenerator;
-        $this->parameters = $parameters;
         $this->sources = Source::getSources();
         $this->logger->debug('Auth Sources', [$this->sources]);
     }
@@ -59,8 +60,6 @@ class SimpleSamlPhpAuthenticator extends AbstractAuthenticator implements Authen
      *
      * @param Request $request
      * @return bool|null
-     * @throws \Psr\Container\ContainerExceptionInterface
-     * @throws \Psr\Container\NotFoundExceptionInterface
      */
     public function supports(Request $request): ?bool
     {

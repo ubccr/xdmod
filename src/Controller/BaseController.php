@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CCR\Controller;
 
+use CCR\Configuration\IniConfiguration;
 use DateTime;
 use Egulias\EmailValidator\EmailValidator;
 use Egulias\EmailValidator\Validation\RFCValidation;
@@ -40,19 +41,17 @@ class BaseController extends AbstractController
     protected $twig;
 
     /**
-     * @var ContainerBagInterface
-     */
-    protected ContainerBagInterface $parameters;
-
-    /**
      * @param LoggerInterface $logger
      * @param Environment $twig
+     * @param IniConfiguration $portalSettings
      */
-    public function __construct(LoggerInterface $logger, Environment $twig, ContainerBagInterface $parameters)
-    {
+    public function __construct(
+        LoggerInterface            $logger,
+        Environment                $twig,
+        protected IniConfiguration $portalSettings
+    ) {
         $this->logger = $logger;
         $this->twig = $twig;
-        $this->parameters = $parameters;
     }
 
     /**
@@ -469,8 +468,14 @@ class BaseController extends AbstractController
      */
     protected function verifyCaptcha(Request $request)
     {
-        $captchaSiteKey = $this->getParameter('xdmod.portal_settings.mailer.captcha_public_key');
-        $captchaSecret = $this->getParameter('xdmod.portal_settings.mailer.captcha_private_key');
+        $captchaSiteKey = '';
+        $captchaSecret = '';
+        try {
+            $captchaSiteKey = $this->portalSettings->getConfigurationOption('mailer', 'captcha_public_key');
+            $captchaSecret = $this->portalSettings->getConfigurationOption('mailer', 'captcha_private_key');
+        } catch (Exception) {
+
+        }
 
         $user = $this->getXDUser();
 
@@ -488,25 +493,9 @@ class BaseController extends AbstractController
         }
     }
 
-    /**
-     * @param string $section
-     * @param string $key
-     * @param $default
-     * @return string|null
-     */
-    protected function getConfigValue(string $section, string $key, $default = null): ?string
-    {
-        try {
-            $result = \xd_utilities\getConfiguration($section, $key);
-        } catch (\Exception $e) {
-            $result = $default;
-        }
-        return $result;
-    }
-
     protected function getFeatures()
     {
-        $features = \xd_utilities\getConfigurationSection('features');
+        $features = $this->portalSettings->getConfigurationSection('features');
 
         // Convert array values to boolean
         array_walk($features, function (&$v) {
