@@ -56,11 +56,26 @@ class AboutController extends BaseController
     public function federated(): Response
     {
         $parameters = [];
-        $federatedRole = $this->portalSettings->getConfigurationOption('federated', 'role');
-        $parameters['federated_role'] = $federatedRole;
 
+        // We use try/catch so that the behavior of this method is the same as it was pre-Symfony. In `federated.php`
+        // a new function `getConfigValue($section, $key, $default = null)` that wrapped `xd_utilities\getConfiguration`
+        // and returned a default value if the configuration option was not found. Of course, the `$default` value was
+        // never actually provided so all it ended up doing was returning null when an exception was thrown.
+        $federatedRole = null;
+        try {
+            $federatedRole = $this->portalSettings->getConfigurationOption('federated', 'role');
+        } catch (Exception $e) {
+        }
+
+        $parameters['federated_role'] = $federatedRole;
         if ($federatedRole === 'instance') {
-            $parameters['hub_url'] =$this->portalSettings->getConfigurationOption('federated', 'huburl');
+            // This is due to the same reason as above.
+            $hubUrl = null;
+            try {
+                $hubUrl = $this->portalSettings->getConfigurationOption('federated', 'huburl');
+            } catch (Exception $e) {
+            }
+            $parameters['hub_url'] = $hubUrl;
         } elseif ($federatedRole === 'hub') {
             $db = DB::factory('datawarehouse');
             $instanceResults = $db->query('SELECT * FROM federation_instances;');
