@@ -732,7 +732,7 @@ class MetricExplorerController extends BaseController
 
             // find requested dataset.
             $data_description = null;
-            foreach ($all_data_series as $data_description_index => $data_series) {
+            foreach ($all_data_series as $data_series) {
                 // NOTE: this only works if the id's are not floats.
                 if ("{$data_series->id}" == "$dataSetId") {
                     $data_description = $data_series;
@@ -843,7 +843,7 @@ class MetricExplorerController extends BaseController
             if ($offsetParam === null && !empty($limit)) {
                 $offset = null;
             }
-            $ret['data'] = $dataset->getResults($limit, $offset,false, false, null, null, $this->logger);
+            $ret['data'] = $dataset->getResults($limit, $offset, false, false, null, null, $this->logger);
             $ret['totalCount'] = $totalCount;
 
             return $this->json($ret);

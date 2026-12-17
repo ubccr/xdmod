@@ -324,7 +324,3 @@ elif [[ "$TYPE" == "keycloak" ]]; then
 else
     echo "You must provide a type of setup ( -t ) to continue ";
 fi
-
-
-
-

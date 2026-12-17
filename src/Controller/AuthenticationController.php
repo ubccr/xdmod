@@ -23,7 +23,6 @@ use Symfony\Component\Routing\Attribute\Route;
 use Twig\Environment;
 use function xd_response\buildError;
 
-
 /**
  * This controller handles the authentication routes for XDMoD. Please note that it works in conjunction with Symfony's
  * security framework, our customizations of which reside in `src/Security`. These customizations consist of

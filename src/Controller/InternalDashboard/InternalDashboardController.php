@@ -19,7 +19,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use function xd_response\buildError;
 
-
 /**
  *
  */

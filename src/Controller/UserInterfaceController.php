@@ -143,7 +143,7 @@ class UserInterfaceController extends BaseController
      * @return Response
      * @throws Exception
      */
-    #[Route('{prefix}interfaces/user/charts', requirements: ['prefix' => '.*'],  methods: ['POST'])]
+    #[Route('{prefix}interfaces/user/charts', requirements: ['prefix' => '.*'], methods: ['POST'])]
     public function getCharts(Request $request): Response
     {
         $user = $this->getXDUser();
@@ -452,7 +452,7 @@ class UserInterfaceController extends BaseController
      * @return Response
      * @throws Exception
      */
-    #[Route('{prefix}interfaces/userparameters/descriptions', requirements: ['prefix' => '.*'],  methods: ['POST'])]
+    #[Route('{prefix}interfaces/userparameters/descriptions', requirements: ['prefix' => '.*'], methods: ['POST'])]
     public function getParamDescriptions(Request $request): Response
     {
         $user = $this->getXDUser();

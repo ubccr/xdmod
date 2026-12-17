@@ -16,7 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  */
 #[MgrRequired]
-#[Route('{prefix}internal_dashboard/users/visits', requirements: ['prefix' => '.*'],)]
+#[Route('{prefix}internal_dashboard/users/visits', requirements: ['prefix' => '.*'], )]
 class UserVisitController extends BaseController
 {
     public static $columns = [
@@ -55,7 +55,7 @@ class UserVisitController extends BaseController
     {
         list($data, list($timeframe,)) = $this->getUserVisitData($request);
 
-        $data = array_map(function($row) {
+        $data = array_map(function ($row) {
             return implode(',', $row);
         }, $data);
         array_unshift($data, implode(',', self::$columns));

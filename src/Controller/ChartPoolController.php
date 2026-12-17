@@ -102,5 +102,4 @@ class ChartPoolController extends BaseController
             'action' => 'remove'
         ]);
     }
-
 }

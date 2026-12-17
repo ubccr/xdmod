@@ -31,6 +31,7 @@ class AccountController extends BaseController
 
         $results = $pdo->query("SELECT id, first_name, last_name, organization, title, email_address, field_of_science, additional_information, time_submitted, status, comments FROM AccountRequests");
 
+        $response = array();
         $response['success'] = true;
         $response['count'] = count($results);
         $response['response'] = $results;
@@ -59,6 +60,8 @@ class AccountController extends BaseController
         $pdo = DB::factory('database');
 
         $results = $pdo->query('SELECT id FROM AccountRequests WHERE id=:id', ['id' => $requestId]);
+
+        $response = array();
 
         // Check to see if we have an AccountRequest that matches the provided $requestId before updating it.
         if (count($results) == 1) {
@@ -92,6 +95,4 @@ class AccountController extends BaseController
 
         return $this->json(['success' => true]);
     }
-
-
 }
