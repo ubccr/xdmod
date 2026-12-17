@@ -240,8 +240,12 @@ class HomeController extends BaseController
 
     private function getProfileEditorInitFlag(Session $session, XDUser $xdUser)
     {
+        if ($xdUser->isPublicUser()) {
+            return '';
+        }
+
         $profile_editor_init_flag = '';
-        $usersFirstLogin = ($xdUser->getCreationTimestamp() == $xdUser->getUpdateTimestamp() && !$xdUser->isPublicUser());
+        $usersFirstLogin = ($xdUser->getCreationTimestamp() == $xdUser->getLastLoginTimestamp());
 
         // If the user logging in is an XSEDE/Single Sign On user, they may or may not have
         // an e-mail address set. The logic below assists in presenting the Profile Editor
