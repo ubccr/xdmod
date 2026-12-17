@@ -146,6 +146,7 @@ class AboutController extends BaseController
      * @return Response
      */
     #[Route('/about/release_notes/xdmod', methods: ['GET'])]
+    #[Route('/about/release_notes/xdmod.html', methods: ['GET'])]
     public function releaseNotes(): Response
     {
         return $this->render("twig/about/xdmod_release_notes.html.twig");
