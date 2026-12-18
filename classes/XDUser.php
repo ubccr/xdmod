@@ -2433,7 +2433,7 @@ SQL;
     {
         $pdo = DB::factory('database');
 
-        $init_time = microtime();
+        $init_time = microtime(true);
         $session_id = $request->getSession()->getId();
         $user_id = $this->getUserID();
 
