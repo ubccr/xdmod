@@ -41,8 +41,10 @@ function main()
 
     # Check if we should run in xdmod-admin or symfony mode
     if ($argc > 1 && $argv[1] === '--console') {
-        echo (new \CCR\Helper\SymfonyCommandHelper())->executeCommand(array_slice($argv, 1));
-        exit(0);
+        $symfonyCommandHelper = new \CCR\Helper\SymfonyCommandHelper();
+        list($statusCode, $message) = $symfonyCommandHelper->executeCommand(array_slice($argv, 1));
+        echo ($message);
+        exit($statusCode);
     }
     $opts = array(
         array('h', 'help'),

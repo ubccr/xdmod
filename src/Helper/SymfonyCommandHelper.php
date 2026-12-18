@@ -38,7 +38,7 @@ readonly class SymfonyCommandHelper
      * @throws \Exception if an error is encountered while running the specified command.
      * @throws \RuntimeException if a non-zero exit code is returned by the Symfony Command.
      */
-    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): string
+    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): array
     {
         $this->logger?->debug('Executing Symfony String Command', ['command' => var_export($command, true)]);
 
@@ -51,24 +51,14 @@ readonly class SymfonyCommandHelper
         $environment = $_ENV;
         $processEnvironment = ['APP_ENV' => getenv('APP_ENV'), 'APP_DEBUG' => getenv('APP_DEBUG')];
 
+        $application = new Application($this->createKernel($input, $env, $debug));
+        $application->setAutoExit(false);
+        $output = new BufferedOutput();
         try {
-            $application = new Application($this->createKernel($input, $env, $debug));
-            $application->setAutoExit(false);
-            $output = new BufferedOutput();
             $statusCode = $application->run($input, $output);
             $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
-
-            $commandOutput = $output->fetch();
-            if ($statusCode !== 0) {
-                $message = 'Error Running Symfony Command';
-                $details = trim($commandOutput);
-                if ($details !== '') {
-                    $message .= PHP_EOL . $details;
-                }
-                throw new NonZeroStatusCodeException($commandOutput, $message);
-            }
-
-            return $commandOutput;
+        } catch (\Throwable $e) {
+            $application->renderThrowable($e, $output);
         } finally {
             $_SERVER = $server;
             $_ENV = $environment;
@@ -78,6 +68,9 @@ readonly class SymfonyCommandHelper
                 }
             }
         }
+
+        $message = trim($output->fetch()) . PHP_EOL;
+        return [$statusCode, $message];
     }
 
     /**
