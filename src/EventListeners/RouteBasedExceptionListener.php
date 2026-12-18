@@ -35,6 +35,12 @@ class RouteBasedExceptionListener
         $this->logger->debug('Running RouteBasedExceptionListener');
         $request = $event->getRequest();
         $route = $request->attributes->get('_route');
+
+        if (!isset($route)) {
+            // pass through exceptions for unnamed routes
+            return;
+        }
+
         $exception = $event->getThrowable();
         $event->allowCustomResponseCode();
 
