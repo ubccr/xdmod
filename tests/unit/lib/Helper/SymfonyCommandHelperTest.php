@@ -8,6 +8,9 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Filesystem\Filesystem;
 
+// The test stub included at the bottom of this file will only ever be used by these tests.
+// phpcs:ignoreFile PSR1.Classes.ClassDeclaration.MultipleClasses
+
 /**
  * Covers SymfonyCommandHelper command execution and environment file generation.
  * Commands below omit the common `xdmod-admin --console` prefix.
