@@ -72,7 +72,7 @@ class ReportBuilderTest extends BaseTest
         );
         $response =  array(
             'success' => false,
-            'message' => 'Invalid filename'
+            'message' => 'Invalid report_loc'
         );
 
         $tests[] = array($params, $response);
@@ -82,7 +82,10 @@ class ReportBuilderTest extends BaseTest
             'report_loc' => '3-1614908275-PVe1U',
             'format' => 'rar'
         );
-        $response = 'Invalid format specified';
+        $response = [
+            'success' => false,
+            'message' =>  'Invalid format'
+        ];
 
         $tests[] = array($params, $response);
 
@@ -91,7 +94,7 @@ class ReportBuilderTest extends BaseTest
         );
         $response = array(
             'success' => false,
-            'message' => '\'report_loc\' not specified.'
+            'message' => 'report_loc is a required parameter.'
         );
 
         $tests[] = array($params, $response);
@@ -102,7 +105,7 @@ class ReportBuilderTest extends BaseTest
         );
         $response = array(
             'success' => false,
-            'message' => '\'format\' not specified.'
+            'message' => 'format is a required parameter.'
         );
 
         $tests[] = array($params, $response);
@@ -118,8 +121,6 @@ class ReportBuilderTest extends BaseTest
     public function testDownloadReportInputValidation($params, $expected)
     {
         $this->helper->authenticate('usr');
-        $data = $this->helper->get('/controllers/report_builder.php', $params);
-
         $response = $this->helper->get('/controllers/report_builder.php', $params);
         $data = $response[0];
         $curlinfo = $response[1];
@@ -133,7 +134,7 @@ class ReportBuilderTest extends BaseTest
         } else {
             // expect text data back
             $this->assertEquals('text/html; charset=UTF-8', $curlinfo['content_type']);
-            $this->assertEquals($expected, $response[0]);
+            $this->assertEquals($expected, $data);
         }
     }
 
@@ -695,7 +696,7 @@ class ReportBuilderTest extends BaseTest
      *       "queue": [
      *           {
      *               "chart_id": <string>,
-     *               "thumbnail_link": <string> ( "/report_image_renderer.php?type=chart_pool&ref=3;19&token=" ),
+     *               "thumbnail_link": <string> ( "/report_image_renderer.php?type=chart_pool&ref=3;19" ),
      *               "chart_title": <string>,
      *               "chart_drill_details": <string>,
      *               "chart_date_description": <string> ( "2018-02-01 to 2018-02-28" ),
@@ -732,7 +733,7 @@ class ReportBuilderTest extends BaseTest
      */
     private function reportImageRenderer(array $params)
     {
-        $response = $this->helper->get('/report_image_renderer.php', $params);
+        $response = $this->helper->get('reports/builder/image', $params);
 
         $this->log("Response Content-Type: [" . $response[1]['content_type'] . "]");
         $this->log("Response HTTP-Code   : [" . $response[1]['http_code'] . "]");

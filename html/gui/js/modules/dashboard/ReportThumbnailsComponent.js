@@ -45,19 +45,19 @@ XDMoD.Module.Dashboard.ReportThumbnailsComponent = Ext.extend(Ext.Panel, {
                     name: 'thumbnail_link',
                     convert: function (v, rec) {
                         var params = {};
-                        var v_split = v.split('/report_image_renderer.php?')[1].split('&');
+                        var first_split = v.split('/reports/builder/image?')[1];
+                        var v_split = first_split.split('&');
                         for (var index = 0; index < v_split.length; index++) {
                             var tmpk = v_split[index].split('=')[0];
                             var tmpv = v_split[index].split('=')[1];
                             params[tmpk] = tmpv;
                         }
-                        var value;
+                        let value;
                         if (!(self.timeframe.start_date === null && self.timeframe.end_date === null)) {
-                            value = '/report_image_renderer.php?type=cached&ref=' + params.ref;
-                            value = value + '&start=' + self.timeframe.start_date + '&end=' + self.timeframe.end_date + '&token=';
+                            value = '/reports/builder/image?type=cached&ref=' + params.ref;
+                            value = value + '&start=' + self.timeframe.start_date + '&end=' + self.timeframe.end_date;
                         } else {
-                            value = '/report_image_renderer.php?type=report&ref=' + params.ref;
-                            value += '&token=';
+                            value = '/reports/builder/image?type=report&ref=' + params.ref;
                         }
                         return value;
                     }
@@ -70,7 +70,7 @@ XDMoD.Module.Dashboard.ReportThumbnailsComponent = Ext.extend(Ext.Panel, {
             '<tpl for=".">',
             '<div class="thumb-wrap" id="{chart_title}">',
             '<span class="x-editable">{shortName}</span>',
-            '<div class="thumb"><img src="{thumbnail_link}' + XDMoD.REST.token + '" title="{chart_title}"></div>',
+            '<div class="thumb"><img src="{thumbnail_link}" title="{chart_title}"></div>',
             '</div>',
             '</tpl>',
             '<div class="x-clear"></div>'
@@ -87,7 +87,7 @@ XDMoD.Module.Dashboard.ReportThumbnailsComponent = Ext.extend(Ext.Panel, {
             prepareData: function (data) {
                 data.shortName = Ext.util.Format.ellipsis(data.chart_title, 50);
                 var params = {};
-                var v_split = data.thumbnail_link.split('/report_image_renderer.php?')[1].split('&');
+                var v_split = data.thumbnail_link.split('/reports/builder/image?')[1].split('&');
                 for (var index = 0; index < v_split.length; index++) {
                     var tmpk = v_split[index].split('=')[0];
                     var tmpv = v_split[index].split('=')[1];

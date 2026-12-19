@@ -108,7 +108,7 @@ class FilterListBuilder extends Loggable
     public function buildRealmLists($realmName, $appendToList = false)
     {
         // Get a query for the given realm.
-        $startTime = microtime(true);
+        $startTime = time();
         $this->logger->notice('start', ['action' => $realmName . '.build-filter-list']);
 
         $realmQuery = new \DataWarehouse\Query\AggregateQuery(
@@ -159,7 +159,7 @@ class FilterListBuilder extends Loggable
         }
 
         $endTime = microtime(true);
-        $journalHelper->markAsDone(date("Y-m-d h:i:s", $startTime), date("Y-m-d h:i:s", $endTime));
+        $journalHelper->markAsDone(date("Y-m-d h:i:s", (int)$startTime), date("Y-m-d h:i:s", (int)$endTime));
 
         $this->logger->notice(
             'end',

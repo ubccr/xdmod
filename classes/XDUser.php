@@ -7,6 +7,7 @@ use Models\Acl;
 use Models\Services\Acls;
 use Models\Services\Organizations;
 use DataWarehouse\Query\Exceptions\AccessDeniedException;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * XDMoD Portal User
@@ -151,14 +152,6 @@ SQL;
     private $ssoAttrs;
 
     /**
-     * The current session token for this user. Populated via XDSessionManager::recordLogin when
-     * XDUser::postLogin() is called.
-     *
-     * @var string
-     */
-    private $currentToken;
-
-    /**
      * The state of this user's `sticky` bit. Corresponds to the moddb.Users.sticky column.
      * Indicates that the organization_id and or the person_id has been manually overridden and
      * should not be automatically updated.
@@ -267,7 +260,7 @@ SQL;
                     'db' => false,
                     'mail' => false,
                     'console' => false,
-                    'file'=> LOG_DIR . "/" . xd_utilities\getConfiguration('general', 'exceptions_logfile')
+                    'file' => LOG_DIR . "/" . xd_utilities\getConfiguration('general', 'exceptions_logfile')
                 )
             )
         );
@@ -955,7 +948,7 @@ SQL;
         }
 
         $update_data['username'] = $this->_username;
-        $includePassword = strlen($this->_password) <= CHARLIM_PASSWORD;
+        $includePassword = empty($this->_password) || strlen($this->_password) <= CHARLIM_PASSWORD;
         if ($includePassword) {
             if ($this->_password == "" || is_null($this->_password)) {
                 $update_data['password'] = NULL;
@@ -1509,7 +1502,7 @@ SQL;
                 "A PDOException was thrown in 'XDUser::enumAllAvailableRoles'",
                 array(
                     'exception' => $e,
-                    'sql'=> $query
+                    'sql' => $query
                 )
             );
 
@@ -1784,15 +1777,15 @@ SQL;
      *
      */
 
-    public function getRoles($flag = 'informal')
+    public function getRoles($flag = 'informal'): array
     {
+        $roles = [];
 
         if ($flag == 'informal') {
             $roles = array_reduce($this->_acls, function ($carry, Acl $item) {
                 $carry[] = $item->getName();
                 return $carry;
             }, array());
-            return $roles;
         }
 
         if ($flag == 'formal') {
@@ -1818,9 +1811,8 @@ SQL;
 
             }
 
-            return $roles;
         }
-
+        return $roles;
     }//getRoles
 
     // ---------------------------
@@ -1899,7 +1891,7 @@ SQL;
 
     public function getUserID()
     {
-        return (empty($this->_id)) ? '0' : $this->_id;
+        return (empty($this->_id)) ? 0 : (int)$this->_id;
     }
 
     /*
@@ -1913,23 +1905,9 @@ SQL;
      *
      */
 
-    public function getPersonID($default = FALSE)
+    public function getPersonID() : string
     {
-
-        // NOTE: RESTful services do not operate on the concept of a session, so we need to check for $_SESSION[..] entities using isset
-
-        if (isset($_SESSION['xdUser']) && ($_SESSION['xdUser'] == $this->_id) && ($default == FALSE)) {
-
-            // The user object pertains to the user logged in..
-
-            if (isset($_SESSION['assumed_person_id'])) {
-                return $_SESSION['assumed_person_id'];
-            }
-
-        }
-
         return (empty($this->_personID)) ? '0' : $this->_personID;
-
     }//getPersonID
 
     // ---------------------------
@@ -1997,7 +1975,7 @@ SQL;
      * (determines the formal description of a role based on its abbreviation)
      *
      * @param string $role_abbrev the role abbreviation to use when looking up the formal name.
-     * @param bool   $pubDisplay  Determines whether or not to return the public roles `display`
+     * @param bool $pubDisplay Determines whether or not to return the public roles `display`
      * property or it's `name` property. We default to true ( i.e. `display` ) as that is the
      * behavior that currently exists.
      *
@@ -2131,7 +2109,7 @@ SQL;
      */
     public function addAcl(Acl $acl, $overwrite = false)
     {
-        if ( ( !array_key_exists($acl->getName(), $this->_acls) && !$overwrite ) ||
+        if ((!array_key_exists($acl->getName(), $this->_acls) && !$overwrite) ||
             $overwrite === true
         ) {
             $this->_acls[$acl->getName()] = $acl;
@@ -2237,7 +2215,7 @@ SQL;
      * have the data XDMoD is providing to them filtered by a particular
      * organization.
      *
-     * @param string $aclName        the name of the acl that should have a
+     * @param string $aclName the name of the acl that should have a
      *                               relationship created for it with the
      *                               provided organization.
      * @param string $organizationId the name of the organization
@@ -2258,7 +2236,7 @@ SQL;
 
         $acl = Acls::getAclByName($aclName);
 
-        if ( null == $acl) {
+        if (null == $acl) {
             throw new Exception("Unable to retrieve acl for: $aclName");
         }
 
@@ -2271,7 +2249,7 @@ SQL;
 
         $this->_pdo->execute($cleanUserAclGroupByParameters, array(
             ':user_id' => $this->_id,
-            ':acl_id'  => $acl->getAclId()
+            ':acl_id' => $acl->getAclId()
         ));
 
         $populateUserAclGroupByParameters = <<<SQL
@@ -2296,28 +2274,28 @@ SQL;
 
         $this->_pdo->execute($populateUserAclGroupByParameters, array(
             ':user_id' => $this->_id,
-            ':acl_id'  => $acl->getAclId(),
-            ':value'   => $organizationId
+            ':acl_id' => $acl->getAclId(),
+            ':value' => $organizationId
         ));
     } // addAclOrganization
 
-        /**
+    /**
      * Specify data which should be serialized to JSON
      * @link http://php.net/manual/en/jsonserializable.jsonserialize.php
      * @return mixed data which can be serialized by <b>json_encode</b>,
      * which is a value of any type other than a resource.
      * @since 5.4.0
      */
-    public function jsonSerialize()
+    public function jsonSerialize(): mixed
     {
         $ignored = array(
-            '_pdo', '_primary_role', '_publicUser', '_timeCreated','_timeUpdated',
+            '_pdo', '_primary_role', '_publicUser', '_timeCreated', '_timeUpdated',
             '_timePasswordUpdated', '_token', 'logger'
         );
         $reflection = new ReflectionClass($this);
         $results = array();
         $properties = $reflection->getProperties();
-        foreach($properties as $property) {
+        foreach ($properties as $property) {
             $name = $property->getName();
             if (!in_array($name, $ignored)) {
                 $property->setAccessible(true);
@@ -2357,7 +2335,7 @@ SQL;
      * authenticating / authorizing a password reset. If an $expiration value is provided, that will
      * be used instead of generating one via the 'email_token_expiration' portal settings value.
      *
-     * @param int|null    $expiration the date after which this rid is considered invalid.
+     * @param int|null $expiration the date after which this rid is considered invalid.
      * @return string in the form "userId|expiration|hash"
      * @throws Exception If there are any missing configuration properties that this function relies
      * on. These include: email_token_expiration and application_secret.
@@ -2431,7 +2409,7 @@ SQL;
         } catch (Exception $e) {
             // If there was an exception then it was because we couldn't find a user by that username
             // so log the error and return the default information.
-            $expirationDate = date('Y-m-d H:i:s', $expiration );
+            $expirationDate = date('Y-m-d H:i:s', $expiration);
             $log->debug("Error occurred while validating RID for User: $userId, Expiration: $expirationDate");
         }
 
@@ -2440,15 +2418,56 @@ SQL;
 
     /**
      * Executes any actions that need to be conducted immediately after a user is logged into XDMoD.
-     *
-     * @throws Exception if there is a problem executing any of the required post logged in steps.
      */
-    public function postLogin() {
+    public function postLogin(Request $request) : void
+    {
         if (!$this->isSticky()) {
             $this->updatePerson();
             $this->synchronizeOrganization();
         }
-        $this->currentToken = XDSessionManager::recordLogin($this);
+
+        $this->recordLogin($request);
+    }
+
+    private function recordLogin(Request $request) : void
+    {
+        $pdo = DB::factory('database');
+
+        $init_time = microtime(true);
+        $session_id = $request->getSession()->getId();
+        $user_id = $this->getUserID();
+
+        $record_query = "
+            INSERT INTO SessionManager (
+                session_token,
+                session_id,
+                user_id,
+                ip_address,
+                user_agent,
+                init_time,
+                last_active,
+                used_logout
+            ) VALUES (
+                :session_token,
+                :session_id,
+                :user_id,
+                :ip_address,
+                :user_agent,
+                :init_time,
+                :last_active,
+                0
+            )
+        ";
+
+        $pdo->execute($record_query, array(
+            ':session_token' => md5($user_id . $session_id . $init_time),
+            ':session_id'    => $session_id,
+            ':user_id'       => $user_id,
+            ':ip_address'    => $request->getClientIp(),
+            ':user_agent'    => $request->server->get('HTTP_USER_AGENT'),
+            ':init_time'     => $init_time,
+            ':last_active'   => $init_time,
+        ));
     }
 
     /**
@@ -2473,8 +2492,8 @@ SQL;
 
         // If we have ssoAttrs available and this user's person's organization is 'Unknown' ( -1 ).
         // Then go ahead and lookup the organization value from sso.
-        if ($expectedOrganization == -1 && isset($this->ssoAttrs['organization']) && count($this->ssoAttrs['organization']) > 0) {
-            $expectedOrganization = Organizations::getIdByName($this->ssoAttrs['organization'][0]);
+        if ($expectedOrganization == -1 && count($this->ssoAttrs) > 0) {
+            $expectedOrganization = Organizations::getIdByName($this->getSSOAttribute('organization'));
         }
 
         // If these don't match then the user's organization has been updated. Steps need to be taken.
@@ -2497,7 +2516,7 @@ SQL;
                 $this->setAcls(array());
 
                 // Update the user w/ their new set of acls.
-                foreach($otherAcls as $aclName) {
+                foreach ($otherAcls as $aclName) {
                     $acl = Acls::getAclByName($aclName);
                     $this->addAcl($acl);
                 }
@@ -2564,8 +2583,8 @@ SQL;
         $hasSSO = count($this->ssoAttrs) > 0;
 
         if ($currentPersonId == PERSON_ID_UNASSOCIATED && $hasSSO) {
-            $username = $this->ssoAttrs['username'][0];
-            $systemUserName = isset($this->ssoAttrs['system_username']) ? $this->ssoAttrs['system_username'][0] : $username;
+            $username = $this->getSSOAttribute('username');
+            $systemUserName = $this->getSSOAttribute('system_username', $username);
             $expectedPersonId = \DataWarehouse::getPersonIdFromPII($systemUserName, null);
 
             // As long as the identified person is not Unknown and it is different than our current Person Id
@@ -2590,17 +2609,6 @@ SQL;
             },
             array()
         );
-    }
-
-    /**
-     * Retrieve this users current session token. This will only be populated if the user has had
-     * its `postLogin` function called.
-     *
-     * @return string
-     */
-    public function getSessionToken()
-    {
-        return $this->currentToken;
     }
 
     /**
@@ -2672,4 +2680,45 @@ SQL;
 
         return $db->query($query, $params);
     } // public function getResources($resourceNames = array())
+
+    /**
+     * Get an SSO Attribute for this user. Handles when the sso attributes are in the form:
+     * ```
+     * [
+     *   "attributeName" => "attributeValue"
+     * ]
+     * ```
+     *
+     * and when they're in the form:
+     * ```
+     * [
+     *   "attributeName" => [
+     *     "attributeValue"
+     *   ]
+     * ]
+     * ```
+     * The latter is the original format of SSO attributes, while the former is the current.
+     *
+     * @param string $attributeName the name of the SSO attribute to return.
+     * @param mixed $default An optional default value to return if the attribute is not found.
+     * @return mixed The attribute value or its array entry at index 0. Missing or null values return $default.
+     */
+    private function getSSOAttribute($attributeName, $default = null)
+    {
+        $value = $this->ssoAttrs[$attributeName] ?? null;
+        if (is_array($value)) {
+            return $value[0] ?? $default;
+        }
+        return $value ?? $default;
+    }
+
+    /**
+     * Retrieve the value of this Users password property.
+     *
+     * @return mixed|null
+     */
+    public function getPassword()
+    {
+        return $this->_password;
+    }
 }//XDUser

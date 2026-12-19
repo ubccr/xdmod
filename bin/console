@@ -1,0 +1,26 @@
+#!/usr/bin/env php
+<?php
+
+use CCR\Kernel;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+if (!is_dir(dirname(__DIR__).'/vendor')) {
+    throw new LogicException('Dependencies are missing. Try running "composer install".');
+}
+
+if (!is_file(dirname(__DIR__).'/vendor/autoload_runtime.php')) {
+    throw new LogicException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
+}
+
+// Use Symfony's standard runtime for the standalone console so Dotenv supplies
+// its default environment. Honor an explicitly selected runtime.
+$_SERVER['APP_RUNTIME'] ??= $_ENV['APP_RUNTIME']
+    ?? \Symfony\Component\Runtime\SymfonyRuntime::class;
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+
+return function (array $context) {
+    $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+
+    return new Application($kernel);
+};

@@ -1,0 +1,66 @@
+monolog:
+    channels:
+        - deprecation
+    handlers:
+        main:
+            type: stream
+            path: '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%'
+            level: '%xdmod.log_level%'
+            formatter: ccr.ccr_line_formatter
+            channels: ['!event', '!deprecation']
+        console:
+            type: console
+            channels: ['!event', '!doctrine', '!console']
+        # This is the default setup for prod, we only want deprecation notices when debug_mode = on
+        deprecation:
+            type: stream
+            path: php://stderr
+            formatter: monolog.formatter.json
+            level: '%xdmod.log_level%'
+            channels: [ deprecation ]
+
+when@dev:
+    monolog:
+        handlers:
+            console:
+                level: info
+            deprecation:
+                # We always want deprecation notices in dev
+                path: '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%'
+                level: info
+when@test:
+    monolog:
+        handlers:
+            console:
+                level: info
+            deprecation:
+                level: info
+
+when@prod:
+    monolog:
+        handlers:
+            stderr_filter: &ignore_404
+                type: fingers_crossed
+                handler: main
+                action_level: '%xdmod.log_level%'
+                excluded_http_codes: [404]
+                # Check each record so another warning cannot flush a buffered 404.
+                buffer_size: 1
+                stop_buffering: false
+                channels: ['!event', '!deprecation', '!console']
+            file_filter:
+                <<: *ignore_404
+                handler: file
+                channels: ['!event']
+            main:
+                path: php://stderr
+                formatter: monolog.formatter.json
+            file:
+                type: stream
+                path: '%kernel.logs_dir%/%env(portal_settings:general.exceptions_logfile)%'
+                level: '%xdmod.log_level%'
+                formatter: ccr.ccr_line_formatter
+            console:
+                # This prevents the the replacement of `{variable}` from the context in the final log message.
+                # Prevents things like Log4Shell.
+                process_psr_3_messages: false
