@@ -47,7 +47,7 @@ when@prod:
                 # Check each record so another warning cannot flush a buffered 404.
                 buffer_size: 1
                 stop_buffering: false
-                channels: ['!event', '!deprecation']
+                channels: ['!event', '!deprecation', '!console']
             file_filter:
                 <<: *ignore_404
                 handler: file

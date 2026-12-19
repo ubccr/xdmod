@@ -8,6 +8,7 @@ use CCR\Kernel;
 use CCR\Runtime\PortalEnvironmentDefaults;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\StringInput;
@@ -35,10 +36,9 @@ readonly class SymfonyCommandHelper
      * @param string|null $env Override the default kernel environment for this command.
      * @param bool|null $debug Override the default kernel debug flag for this command.
      * @throws \LogicException if the command is empty.
-     * @throws \Exception if an error is encountered while running the specified command.
-     * @throws \RuntimeException if a non-zero exit code is returned by the Symfony Command.
+     * @return array{int, string} Exit status and buffered console output.
      */
-    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): string
+    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): array
     {
         $this->logger?->debug('Executing Symfony String Command', ['command' => var_export($command, true)]);
 
@@ -47,24 +47,27 @@ readonly class SymfonyCommandHelper
         }
 
         $input = is_array($command) ? new ArgvInput($command) : new StringInput($command);
+
+        // Save off the current $_SERVER and $_ENV super globals and APP_ENV, APP_DEBUG variables so that we can restore
+        // them after the command runs.
         $server = $_SERVER;
         $environment = $_ENV;
         $processEnvironment = ['APP_ENV' => getenv('APP_ENV'), 'APP_DEBUG' => getenv('APP_DEBUG')];
 
+        // Kernel creation can change the environment before validation throws.
         try {
             $application = new Application($this->createKernel($input, $env, $debug));
             $application->setAutoExit(false);
             $output = new BufferedOutput();
-            $statusCode = $application->run($input, $output);
-            $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
-
-            $commandOutput = $output->fetch();
-            if ($statusCode !== 0) {
-                throw new NonZeroStatusCodeException($commandOutput, 'Error Running Symfony Command');
+            try {
+                $statusCode = $application->run($input, $output);
+                $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
+            } catch (\Throwable $e) {
+                $statusCode = Command::FAILURE;
+                $application->renderThrowable($e, $output);
             }
-
-            return $commandOutput;
         } finally {
+            // Restore the previously saved off values.
             $_SERVER = $server;
             $_ENV = $environment;
             foreach ($processEnvironment as $name => $value) {
@@ -73,6 +76,9 @@ readonly class SymfonyCommandHelper
                 }
             }
         }
+
+        $message = trim($output->fetch()) . PHP_EOL;
+        return [$statusCode, $message];
     }
 
     /**
@@ -114,20 +120,17 @@ readonly class SymfonyCommandHelper
     }
 
     /**
-     * A helper function that first executes cache:clear followed by dotenv:dump. This ensures that we have an up to
-     * date `.env.local.php` file.
+     * Clear the Symfony cache before regenerating .env.local.php.
      *
-     * @return void
-     * @throws \Exception
+     * @throws NonZeroStatusCodeException if either command returns a non-zero exit status.
      */
     public function dumpDotEnv(): void
     {
-        // Make sure to clear the cache before dumping the dotenv so we start clean.
-        $this->executeCommand('cache:clear');
-
-        // Dump dotenv data so we don't read .env each time in prod.
-        // Note: this means that if you want to start debugging stuff you'll need to delete or modify the generated
-        // .env.local.php.
-        $this->executeCommand('dotenv:dump');
+        foreach (['cache:clear', 'dotenv:dump'] as $command) {
+            [$statusCode, $output] = $this->executeCommand($command);
+            if ($statusCode !== Command::SUCCESS) {
+                throw new NonZeroStatusCodeException($output, "$command failed." . PHP_EOL . $output, $statusCode);
+            }
+        }
     }
 }
