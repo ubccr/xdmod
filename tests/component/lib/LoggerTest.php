@@ -11,6 +11,8 @@ class LoggerTest extends BaseTest
     {
         return array(
             array('debug', 'message field', array('other' => 1.2), '/\[debug\] message field \(other: 1.2\)$/'),
+            array('debug', 'message field', array('other' => false), '/\[debug\] message field \(other: false\)$/'),
+            array('debug', 'message field', array('other' => array('nested' => 4)), '/\[debug\] message field \(other: \(nested: 4\)\)$/'),
             array('info', 'single line string', array(), '/\[info\] single line string$/'),
             array('warning', '', array('other' => 'comp123'), '/\[warning\] \(other: comp123\)$/'),
             array('error', '', array('exceptiontest' => new \Exception('Test Line Exception')), '/\[error\] \(exceptiontest: .*' . str_replace('/', '\\/', __FILE__) . ':' . __LINE__ . '\)\W\[stacktrace\]/')
