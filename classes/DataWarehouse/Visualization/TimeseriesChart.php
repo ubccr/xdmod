@@ -501,7 +501,7 @@ class TimeseriesChart extends AggregateChart
                                 $xValues[] = $start_ts_array[$i]*1000;
                                 $dates[] = $start_ts_array[$i]*1000;
                                 $yValues[] = $v;
-                                $text[] = number_format($v ?? 0, $decimals, '.', ',');
+                                $text[] = number_format($v ?? 0, $decimals);
                                 $seriesValue = array(
                                     'x' => $start_ts_array[$i]*1000,
                                     'y' => $v,
