@@ -17,7 +17,7 @@ class CCRLineFormatterTest extends TestCase
             array('Nested Array', array('Top' => array('Middle' => array('Bottom' => 0))), "2026-12-25 18:30:00 [debug] Nested Array (Top: (Middle: (Bottom: 0)))\n"),
             array('hello', array(1,2,3), "2026-12-25 18:30:00 [debug] hello (0: 1, 1: 2, 2: 3)\n" ),
             array('hello', array('date' => new \DateTime('1970-01-01')), "2026-12-25 18:30:00 [debug] hello (date: 1970-01-01 00:00:00)\n" ),
-            array('', array('userstorage' => new \UserStorage(new \XDUser(), 'test')), "2026-12-25 18:30:00 [debug] (userstorage: [object] (UserStorage: {}))\n")
+            array('', array('userstorage' => new \UserStorage(new \UnitTests\TestHelpers\mock\MockXDUser(), 'test')), "2026-12-25 18:30:00 [debug] (userstorage: [object] (UserStorage: {}))\n")
         );
 
         $tests = array();
