@@ -7,7 +7,7 @@ namespace CCR\Runtime;
 use CCR\Configuration\IniConfiguration;
 
 /**
- * Supplies the portal's default kernel environment before Symfony loads Dotenv.
+ * Configures the Symfony kernel environment fromthe XDMoD portal_settings.
  */
 final readonly class PortalEnvironmentDefaults
 {

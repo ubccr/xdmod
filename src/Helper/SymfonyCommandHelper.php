@@ -2,10 +2,10 @@
 
 namespace CCR\Helper;
 
-use CCR\Configuration\ApplicationSecretValidator;
 use CCR\Helper\Exception\NonZeroStatusCodeException;
 use CCR\Kernel;
-use CCR\Runtime\PortalEnvironmentDefaults;
+use CCR\Runtime\XdmodRuntime;
+use CCR\Configuration\IniConfiguration;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -13,7 +13,6 @@ use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Dotenv\Dotenv;
 
 /**
  * The purpose of this class is to serve as a bridge to allow our existing code in `classes` to execute Symfony Commands
@@ -38,7 +37,7 @@ readonly class SymfonyCommandHelper
      * @throws \LogicException if the command is empty.
      * @return array{int, string} Exit status and buffered console output.
      */
-    public function executeCommand(string|array $command, ?string $env = null, ?bool $debug = null): array
+    public function executeCommand(string|array $command): array
     {
         $this->logger?->debug('Executing Symfony String Command', ['command' => var_export($command, true)]);
 
@@ -48,89 +47,23 @@ readonly class SymfonyCommandHelper
 
         $input = is_array($command) ? new ArgvInput($command) : new StringInput($command);
 
-        // Save off the current $_SERVER and $_ENV super globals and APP_ENV, APP_DEBUG variables so that we can restore
-        // them after the command runs.
-        $server = $_SERVER;
-        $environment = $_ENV;
-        $processEnvironment = ['APP_ENV' => getenv('APP_ENV'), 'APP_DEBUG' => getenv('APP_DEBUG')];
+        // Resolve the kernel factory's context as the real console bootstrap does.
+        $runtime = new XdmodRuntime([], new IniConfiguration(CONFIG_PORTAL_SETTINGS));
+        $createKernel = static fn (array $context): Kernel => new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+        [$createKernel, $arguments] = $runtime->getResolver($createKernel)->resolve();
 
-        // Kernel creation can change the environment before validation throws.
+        $application = new Application($createKernel(...$arguments));
+        $application->setAutoExit(false);
+        $output = new BufferedOutput();
         try {
-            $application = new Application($this->createKernel($input, $env, $debug));
-            $application->setAutoExit(false);
-            $output = new BufferedOutput();
-            try {
-                $statusCode = $application->run($input, $output);
-                $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
-            } catch (\Throwable $e) {
-                $statusCode = Command::FAILURE;
-                $application->renderThrowable($e, $output);
-            }
-        } finally {
-            // Restore the previously saved off values.
-            $_SERVER = $server;
-            $_ENV = $environment;
-            foreach ($processEnvironment as $name => $value) {
-                if (getenv($name) !== $value) {
-                    putenv($value === false ? $name : "$name=$value");
-                }
-            }
+            $statusCode = $application->run($input, $output);
+            $this->logger?->debug('Symfony Command Executed', ['status_code' => $statusCode]);
+        } catch (\Throwable $e) {
+            $statusCode = Command::FAILURE;
+            $application->renderThrowable($e, $output);
         }
 
         $message = trim($output->fetch()) . PHP_EOL;
         return [$statusCode, $message];
-    }
-
-    /**
-     * Creates the kernel for an in-process console command using the same
-     * portal defaults and Dotenv loading rules as bin/console.
-     *
-     * The command's flags take precedence over the helper arguments. The helper
-     * applies the shared portal default and loads Dotenv before it validates
-     * APP_SECRET and passes the final values to the kernel.
-     * executeCommand() restores the caller's environment after the command.
-     */
-    private function createKernel(InputInterface $input, ?string $env, ?bool $debug): Kernel
-    {
-        // Apply --env or -e from this command before choosing the portal default.
-        $env = $input->getParameterOption(['--env', '-e'], $env, true);
-        if ($env !== null) {
-            $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = (string) $env;
-            putenv('APP_ENV=' . $env);
-        }
-
-        // Apply --no-debug first. With no debug override, Symfony derives the flag from the selected environment.
-        if ($input->hasParameterOption('--no-debug', true)) {
-            $debug = false;
-        }
-        if ($debug !== null) {
-            $_SERVER['APP_DEBUG'] = $_ENV['APP_DEBUG'] = $debug ? '1' : '0';
-            putenv('APP_DEBUG=' . $_SERVER['APP_DEBUG']);
-        }
-
-        // Seed APP_ENV before Dotenv loads environment-specific files and resolves APP_DEBUG.
-        (new PortalEnvironmentDefaults())->apply();
-        (new Dotenv())->bootEnv(BASE_DIR . '/.env');
-
-        // Validate after Dotenv has loaded so file-based APP_SECRET values are also rejected.
-        ApplicationSecretValidator::rejectEnvironmentOverride();
-
-        // The resolved environment and debug flag determine which configuration the new kernel loads.
-        return new Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
-    }
-
-    /**
-     * Clear the Symfony cache before regenerating .env.local.php.
-     *
-     * @throws NonZeroStatusCodeException if either command returns a non-zero exit status.
-     */
-    public function dumpDotEnv(): void
-    {
-        foreach (['cache:clear', 'dotenv:dump'] as $command) {
-            [$statusCode, $output] = $this->executeCommand($command);
-            if ($statusCode !== Command::SUCCESS) {
-                throw new NonZeroStatusCodeException($output, "$command failed." . PHP_EOL . $output, $statusCode);
-            }
-        }
     }
 }
