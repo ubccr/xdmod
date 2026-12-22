@@ -90,7 +90,9 @@
             {
                 "name": "token_expiration",
                 "type": "timestamp",
-                "nullable": false
+                "nullable": false,
+                "default": "CURRENT_TIMESTAMP",
+                "comment": "Defaults to the creation time so that a token is treated as expired unless an expiration is set."
             },
             {
                 "name": "user_type",
