@@ -233,15 +233,21 @@ class MySQLHelper
         $optionsFile = static::createPasswordFile($this->db->_db_password);
 
         // --defaults-extra-file must be the first argument.
-        $args = array(
-            '--defaults-extra-file=' . $optionsFile,
-            '-ss',
-            '--local-infile',
-            '-h', $this->db->_db_host,
-            '-P', $this->db->_db_port,
-            '-u', $this->db->_db_username,
-            $this->db->_db_name,
-            '-e', $stmt,
+        $args = array_merge(
+            array(
+                '--defaults-extra-file=' . $optionsFile,
+                '-ss',
+                '--local-infile',
+            ),
+            static::connectionArgs(
+                $this->db->_db_host,
+                $this->db->_db_port,
+                $this->db->_db_username
+            ),
+            array(
+                $this->db->_db_name,
+                '-e', $stmt,
+            )
         );
 
         $output = $this->executeCommand($args);
@@ -274,12 +280,14 @@ class MySQLHelper
         $optionsFile = static::createPasswordFile($this->db->_db_password);
 
         // --defaults-extra-file must be the first argument.
-        $args = array(
-            '--defaults-extra-file=' . $optionsFile,
-            '-h', $this->db->_db_host,
-            '-P', $this->db->_db_port,
-            '-u', $this->db->_db_username,
-            $this->db->_db_name,
+        $args = array_merge(
+            array('--defaults-extra-file=' . $optionsFile),
+            static::connectionArgs(
+                $this->db->_db_host,
+                $this->db->_db_port,
+                $this->db->_db_username
+            ),
+            array($this->db->_db_name)
         );
 
         $output = $this->executeCommand($args, $file);
@@ -531,12 +539,9 @@ class MySQLHelper
         $dbName,
         $stmt
     ) {
-        $args = array(
-            '-ss',
-            '--local-infile',
-            '-h', $host,
-            '-P', $port,
-            '-u', $username,
+        $args = array_merge(
+            array('-ss', '--local-infile'),
+            static::connectionArgs($host, $port, $username)
         );
 
         if ($password !== '') {
@@ -581,11 +586,7 @@ class MySQLHelper
         $dbName,
         $file
     ) {
-        $args = array(
-            '-h', $host,
-            '-P', $port,
-            '-u', $username,
-        );
+        $args = static::connectionArgs($host, $port, $username);
 
         if ($password !== '') {
             $optionsFile = static::createPasswordFile($password);
@@ -659,6 +660,34 @@ class MySQLHelper
         }
 
         return $output;
+    }
+
+    /**
+     * Command line client arguments that identify the server and user.
+     *
+     * Recent MariaDB clients connect over TCP when a port is given, even if
+     * the host is "localhost".  Accounts that authenticate with the
+     * unix_socket plugin (the default for root) are then denied access.  Omit
+     * the port for "localhost" so that the client uses the local socket, which
+     * is also what PDO does.
+     *
+     * @param string $host MySQL server host name.
+     * @param int $port MySQL server port number.
+     * @param string $username MySQL username.
+     *
+     * @return array The command line arguments.
+     */
+    private static function connectionArgs($host, $port, $username)
+    {
+        $args = array('-h', $host);
+
+        if ($host !== 'localhost') {
+            array_push($args, '-P', $port);
+        }
+
+        array_push($args, '-u', $username);
+
+        return $args;
     }
 
     /**
