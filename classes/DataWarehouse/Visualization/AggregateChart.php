@@ -1021,7 +1021,7 @@ class AggregateChart
                             if (mb_strlen($label) >= 60) {
                                 $label = mb_substr($xValues[$i], 0, 57) . '...';
                             }
-                            $text[] = '<b>' . $label . '</b><br>' . number_format($yValues[$i], $decimals, '.', ',');
+                            $text[] = '<b>' . $label . '</b><br>' . number_format($yValues[$i] ?? 0, $decimals, '.', ',');
                             $labelsAllocated++;
                         }
                         else {

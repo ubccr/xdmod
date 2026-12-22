@@ -4,6 +4,7 @@ namespace CCR;
 
 use Monolog\Formatter\LineFormatter;
 use Monolog\Formatter\NormalizerFormatter;
+use Monolog\LogRecord;
 use Monolog\Utils;
 
 class CCRLineFormatter extends LineFormatter
@@ -50,11 +51,13 @@ class CCRLineFormatter extends LineFormatter
      * string and context object. If either the context is empty or the message
      * is an empty string they are ommitted.
      */
-    public function format(array $record)
+    public function format(LogRecord $record): string
     {
         $vars = NormalizerFormatter::format($record);
 
         $output = $this->format;
+
+        $vars['level_name'] = strtolower($vars['level_name']);
 
         foreach ($vars['extra'] as $var => $val) {
             if (false !== strpos($output, '%extra.'.$var.'%')) {
@@ -103,6 +106,11 @@ class CCRLineFormatter extends LineFormatter
         // remove leftover %extra.xxx% and %context.xxx% if any
         if (false !== strpos($output, '%')) {
             $output = preg_replace('/%(?:extra|context)\..+?%/', '', $output);
+            if (null === $output) {
+                $pcreErrorCode = preg_last_error();
+
+                throw new \RuntimeException('Failed to run preg_replace: ' . $pcreErrorCode . ' / ' . preg_last_error_msg());
+            }
         }
 
         return $output;

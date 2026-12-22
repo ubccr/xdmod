@@ -1,0 +1,205 @@
+<?php
+declare(strict_types=1);
+
+namespace CCR\Security\Authenticators;
+
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Security\Core\Exception\BadCredentialsException;
+use Symfony\Component\Security\Core\Security;
+use Symfony\Component\Security\Http\Authenticator\AbstractLoginFormAuthenticator;
+use Symfony\Component\Security\Http\Authenticator\AuthenticatorInterface;
+use Symfony\Component\Security\Http\Authenticator\Passport\Badge\RememberMeBadge;
+use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
+use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
+use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
+use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
+use Symfony\Component\Security\Http\HttpUtils;
+use Symfony\Component\Security\Http\ParameterBagUtils;
+use Symfony\Component\Security\Http\Util\TargetPathTrait;
+use XDUser;
+
+class FormLoginAuthenticator extends AbstractLoginFormAuthenticator implements AuthenticatorInterface, AuthenticationEntryPointInterface
+{
+    use TargetPathTrait;
+
+    /**
+     * @var LoggerInterface
+     */
+    private $logger;
+
+    /**
+     * @var HttpUtils
+     */
+    private $httpUtils;
+
+    /**
+     * @var UrlGeneratorInterface
+     */
+    private $urlGenerator;
+
+    /**
+     * @var bool[]|string[]
+     */
+    private $options;
+
+    /**
+     * @param LoggerInterface $logger
+     * @param HttpUtils $httpUtils
+     * @param UrlGeneratorInterface $urlGenerator
+     * @param array $options
+     */
+    public function __construct(LoggerInterface $logger, HttpUtils $httpUtils, UrlGeneratorInterface $urlGenerator, array $options)
+    {
+        $this->logger = $logger;
+        $this->httpUtils = $httpUtils;
+        $this->urlGenerator = $urlGenerator;
+        $this->options = array_merge([
+            'username_parameter' => 'username',
+            'password_parameter' => 'password',
+            'check_paths' => ['xdmod_login', 'xdmod_new_login'],
+            'failure_path' => 'xdmod_home',
+        ], $options);
+    }
+
+
+    /**
+     * This method is overwritten because we specifically only want this Authenticator to apply when the request is a
+     * POST with a content-type of application/x-www-form-urlencoded w/ a path that matches our `check_path`.
+     *
+     * @param Request $request
+     * @return bool
+     */
+    public function supports(Request $request): bool
+    {
+        $formOnly = ('form' === $request->getContentTypeFormat());
+        if ($request->attributes->has('_route')) {
+            $requestPath = $request->attributes->get('_route');
+        } else {
+            $requestPath = $request->getPathInfo();
+        }
+        $this->logger->debug('Checking Path', [$requestPath]);
+
+        $found = false;
+        foreach ($this->options['check_paths'] as $checkPath) {
+            $requestPathMatches = $this->httpUtils->checkRequestPath($request, $checkPath);
+            if ($requestPathMatches) {
+                $found = true;
+                break;
+            }
+        }
+
+        return $request->isMethod('POST') && $found && $formOnly;
+    }
+
+    /**
+     * Create a passport for the current request.
+     *
+     * The passport contains the user, credentials and any additional information
+     * that has to be checked by the Symfony Security system. For example, a login
+     * form authenticator will probably return a passport containing the user, the
+     * presented password and the CSRF token value.
+     *
+     * You may throw any AuthenticationException in this method in case of error (e.g.
+     * a UserNotFoundException when the user cannot be found).
+     *
+     * @param Request $request
+     * @return Passport
+     */
+    public function authenticate(Request $request): Passport
+    {
+        $credentials = [];
+        $credentials['username'] = ParameterBagUtils::getParameterBagValue($request->request, $this->options['username_parameter']);
+        $credentials['password'] = ParameterBagUtils::getParameterBagValue($request->request, $this->options['password_parameter']) ?? '';
+
+        if (!\is_string($credentials['username']) && (!\is_object($credentials['username']) || !method_exists($credentials['username'], '__toString'))) {
+            throw new BadRequestHttpException(sprintf('The key "%s" must be a string, "%s" given.', $this->options['username_parameter'], \gettype($credentials['username'])));
+        }
+
+        $credentials['username'] = trim($credentials['username']);
+
+        if (\strlen($credentials['username']) > Security::MAX_USERNAME_LENGTH) {
+            $this->logger->error('Username is too long', $credentials);
+            throw new BadCredentialsException('Invalid username.');
+        }
+
+        $request->getSession()->set(Security::LAST_USERNAME, $credentials['username']);
+
+        return new Passport(
+            new UserBadge($credentials['username']),
+            new PasswordCredentials($credentials['password']),
+            [new RememberMeBadge()]
+        );
+    }
+
+    /**
+     * We do the translation from Symfony User to XDUser here by looking for an XDUser that has the same username as
+     * the authenticated Symfony User. When found, we set the `xdUser` session variable equal to the XDUser's user id.
+     *
+     * This should return the Response sent back to the user, like a
+     * RedirectResponse to the last page they visited.
+     *
+     * If you return null, the current request will continue, and the user
+     * will be authenticated. This makes sense, for example, with an API.
+     *
+     * @param Request $request
+     * @param TokenInterface $token
+     * @param string $firewallName
+     * @return Response
+     * @throws \Exception if unable to find an XDUser that matches the provided Symfony User
+     */
+    public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
+    {
+        $user = $token->getUser();
+        $xdUser = XDUser::getUserByUserName($user->getUserIdentifier());
+        $xdUser->postLogin($request);
+        $response = new JsonResponse([
+            'success' => true,
+            'results' => [
+                'token' => $xdUser->getToken(),
+                'name' => $xdUser->getFormalName()
+            ]
+        ]);
+
+        return $response;
+    }
+
+    /**
+     * Return the URL to the login page.
+     * @param Request $request
+     * @return string the login url that this FormLoginAuthenticator supports.
+     */
+    protected function getLoginUrl(Request $request): string
+    {
+        return $this->httpUtils->generateUri($request, $this->options['check_path']);
+    }
+
+    public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
+    {
+        if ($request->hasSession()) {
+            $request->getSession()->set(Security::AUTHENTICATION_ERROR, $exception);
+        }
+        return new JsonResponse([], 401);
+    }
+
+    /**
+     * This is required for the Authenticator to be set as an entrypoint.
+     * @param Request $request
+     * @param AuthenticationException|null $authException
+     * @return RedirectResponse
+     */
+    public function start(Request $request, AuthenticationException $authException = null): Response
+    {
+        return new RedirectResponse($this->urlGenerator->generate('xdmod_home'));
+    }
+}

@@ -1,0 +1,50 @@
+parameters:
+    xdmod.log_level: '%env(xdmod_log_level:portal_settings:general.debug_mode)%'
+    xdmod.file_log_level: '%env(portal_settings:logger.default_level_file)%'
+    xdmod.console_log_level: '%env(portal_settings:logger.default_level_console)%'
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            $sectionName: database
+    db.default:
+        class: CCR\DB\iDatabase
+        autowire: false
+        factory:
+            - CCR\DB
+            - factory
+    symfony_code:
+        namespace: CCR\
+        resource: ../src/
+        exclude:
+            - ../src/Entity/
+            - ../src/Kernel.php
+    legacy_code:
+        namespace: CCR\
+        resource: ../classes/CCR/
+    ccr.ccr_line_formatter:
+        class: CCR\CCRLineFormatter
+        arguments:
+            $format: "%%datetime%% [%%level_name%%] %%message%% %%context%% %%extra%%\n"
+            $dateFormat: "Y-m-d H:i:s"
+    CCR\EventListeners\RouteBasedExceptionListener:
+        tags:
+            - { name: kernel.event_listener, event: kernel.exception }
+    CCR\DB\iDatabase:
+        factory:
+            - CCR\DB
+            - factory
+    CCR\Security\Authenticators\FormLoginAuthenticator:
+        arguments:
+            $options:
+                username_parameter: username
+                password_parameter: password
+    CCR\Errors\ErrorController:
+        tags:
+            - controller.service_arguments
+        arguments:
+            - '@http_kernel'
+            - error_controller
+            - '@error_renderer'
+    Symfony\Component\Dotenv\Command\DotenvDumpCommand: null
