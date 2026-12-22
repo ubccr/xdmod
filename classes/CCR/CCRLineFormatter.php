@@ -15,28 +15,33 @@ class CCRLineFormatter extends LineFormatter
         $this->includeStacktraces();
     }
 
-    /**
-     * We've overridden this function so that we can customize the way that arrays of data are displayed from the
-     * standard `{"key" => "value", ...}` to `(key: value)`
+     /**
+     * Support serialization of arrays in the format: (key: value, ..) rather
+     * than the default json-style serialization from the base class. This
+     * format is for backwards compatibility.
      *
      * @param mixed $data
-     * @param bool $ignoreErrors
-     * @return string
-     */
-    protected function toJson($data, $ignoreErrors = false): string
+     * @return string serialized data
+      */
+    protected function convertToString($data): string
     {
-        $parts = [];
-        if (count($data) > 0) {
-            $nonMessageParts = array();
-
-            foreach ($data as $key => $value) {
-                $nonMessageParts[] = "$key: $value";
-            }
-
-            $parts[] = '(' . implode(', ', $nonMessageParts) . ')';
+        if (null === $data || \is_bool($data)) {
+            return var_export($data, true);
         }
 
-        return implode(' ', $parts);
+        if (\is_scalar($data)) {
+            return (string) $data;
+        }
+
+        if (is_array($data)) {
+            $contents = [];
+            foreach($data as $key => $value) {
+                $contents[] = "$key: " . $this->convertToString($value);
+            }
+            return '(' . implode(', ', $contents) . ')';
+        }
+
+        return $this->toJson($data, true);
     }
 
     /**
