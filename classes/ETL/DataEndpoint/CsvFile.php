@@ -130,7 +130,8 @@ class CsvFile extends aStructuredFile implements iStructuredFile
         return false;
     }
 
-    protected function transform($record){
+    protected function transform($record)
+    {
         return $record;
-    };
+    }
 }
