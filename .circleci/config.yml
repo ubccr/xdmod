@@ -27,25 +27,13 @@ jobs:
       - setup_remote_docker
       - run:
           name: Docker Compose corresponding OS file
-          command: pushd ~/project/tests/playwright/Docker && docker compose up -d; popd
+          command: docker compose -f ~/project/tests/playwright/Docker/docker-compose.yml up -d
       - run:
           name: Generate Key for XDMoD
           command: docker exec xdmod openssl genrsa -out /etc/pki/tls/private/localhost.key -rand /proc/cpuinfo:/proc/filesystems:/proc/interrupts:/proc/ioports:/proc/uptime 2048
       - run:
           name: Generate Cert for XDMoD
           command: docker exec xdmod /usr/bin/openssl req -new -key /etc/pki/tls/private/localhost.key -x509 -sha256 -days 365 -set_serial $RANDOM -extensions v3_req -out /etc/pki/tls/certs/localhost.crt -subj "/C=XX/L=Default City/O=Default Company Ltd"
-      - run:
-          name: Update PHP to PHP8.2
-          command: |
-            docker exec xdmod dnf module reset -y php
-            docker exec xdmod dnf module enable -y php:8.2
-            docker exec xdmod dnf install -y php-devel openssl-devel
-            docker exec xdmod dnf update -y php php-common php-opcache php-cli php-gd php-curl php-pear php-zip php-gmp php-pdo php-xml php-mbstring php-mysqlnd php-pecl-apcu php-pecl-json php-pear
-            docker exec xdmod pecl uninstall mongodb-1.18.1
-            docker exec xdmod pecl install mongodb-1.18.1
-            docker exec xdmod pecl install zip
-            docker exec xdmod dnf remove -y php-devel openssl-devel
-            docker exec xdmod bash -c ">/var/log/php_errors.log"
       - run:
           name: Copy Files for Playwright and XDMoD containers
           command: |
